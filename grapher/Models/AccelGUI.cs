@@ -206,7 +206,7 @@ namespace grapher
             return menu;
         }
 
-        private void SwitchProfile(string name)
+        public void SwitchProfile(string name)
         {
             if (Settings.UserProfile.name == name) return;
 
@@ -218,7 +218,7 @@ namespace grapher
             });
         }
 
-        private void SaveProfileAs()
+        public void SaveProfileAs()
         {
             // InputBox returns an empty string when cancelled.
             var name = Microsoft.VisualBasic.Interaction.InputBox("Name for this profile:", "Save profile").Trim();
@@ -285,6 +285,7 @@ namespace grapher
         {
             UpdateShownActiveValues(Settings.ActiveProfile);
             UpdateGraph();
+            AccelForm.RefreshShell();
         }
 
         public void RefreshUser()

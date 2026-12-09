@@ -118,6 +118,23 @@ namespace grapher
             ChartState.Bind();
         }
 
+        /// <summary>
+        /// Shows one chart (0 sensitivity, 1 velocity, 2 gain) across the whole chart area, for the chart tabs.
+        /// </summary>
+        public void ShowOnly(int index)
+        {
+            ChartState.ShowVelocityAndGain();
+            var charts = new[] { ChartState.SensitivityChart, ChartState.VelocityChart, ChartState.GainChart };
+
+            for (int i = 0; i < charts.Length; i++)
+            {
+                ChartState.ChartContainer.RowStyles[i].Height = i == index ? 100 : 0;
+
+                if (i == index) charts[i].Show();
+                else charts[i].Hide();
+            }
+        }
+
         public void ShowActive(Profile args)
         {
             ChartState = ChartStateManager.DetermineState(args);

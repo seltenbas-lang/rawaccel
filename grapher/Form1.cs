@@ -260,6 +260,9 @@ namespace grapher
                 LutApplyActiveYLabel);
 
             menuStrip1.Items.Insert(menuStrip1.Items.IndexOf(themeMenuItem), AccelGUI.MakeProfilesMenu());
+            BuildShell();
+            // Theme.Apply resets label colors, so restyle the shell once the theme switch has finished.
+            themeMenuItem.DropDownItemClicked += (s, e) => BeginInvoke((Action)RefreshShell);
 
         }
 
@@ -290,6 +293,150 @@ namespace grapher
             base.WndProc(ref m);
         }
 
+        private Panel Header;
+        private Label HeaderTitle;
+        private Label HeaderSubtitle;
+        private FlowLayoutPanel HeaderButtons;
+        private FlowLayoutPanel ProfileRail;
+        private FlowLayoutPanel ChartTabs;
+        private int SelectedChartTab;
+
+        /// <summary>
+        /// Arranges the window as: menu and header across the top, profiles on the left,
+        /// one chart with tabs in the middle and the settings on the right.
+        /// </summary>
+        private void BuildShell()
+        {
+            var uiFont = new Font("Segoe UI", 9.75f);
+
+            Header = new Panel { Dock = DockStyle.Top, Height = 64 };
+            HeaderTitle = new Label { AutoSize = true, Location = new Point(16, 6), Font = new Font("Segoe UI", 15f, FontStyle.Bold) };
+            HeaderSubtitle = new Label { AutoSize = true, Location = new Point(18, 38), Font = uiFont };
+
+            HeaderButtons = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                WrapContents = false,
+                Padding = new Padding(0, 14, 12, 0)
+            };
+            // The flow panel places these, so the old Top/Left set on them elsewhere no longer applies.
+            writeButton.Parent = HeaderButtons;
+            toggleButton.Parent = HeaderButtons;
+
+            Header.Controls.AddRange(new Control[] { HeaderTitle, HeaderSubtitle, HeaderButtons });
+
+            ProfileRail = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Left,
+                Width = 176,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoScroll = true,
+                Padding = new Padding(8)
+            };
+
+            ChartTabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(12, 6, 0, 0) };
+            var tabNames = new[] { "Sensitivity", "Velocity", "Gain" };
+            for (int i = 0; i < tabNames.Length; i++)
+            {
+                var index = i;
+                var tab = new Label { Text = tabNames[i], AutoSize = true, Font = uiFont, Cursor = Cursors.Hand, Margin = new Padding(0, 0, 18, 0) };
+                tab.Click += (s, e) => SelectChartTab(index);
+                ChartTabs.Controls.Add(tab);
+            }
+
+            menuStrip1.Parent = this;
+            menuStrip1.Dock = DockStyle.Top;
+            optionsPanel.Dock = DockStyle.Right;
+            Controls.AddRange(new Control[] { Header, ProfileRail, ChartTabs });
+
+            // Docking runs from the back of the z-order to the front, so the Fill panel must come last.
+            foreach (var control in new Control[] { menuStrip1, Header, ProfileRail, optionsPanel, ChartTabs, chartsPanel })
+            {
+                control.BringToFront();
+            }
+
+            // The tabs replace the old "Show Velocity & Gain" stacked view.
+            showVelocityGainToolStripMenuItem.Visible = false;
+
+            SelectChartTab(0);
+        }
+
+        private void SelectChartTab(int index)
+        {
+            SelectedChartTab = index;
+            AccelGUI.AccelCharts.ShowOnly(index);
+            RefreshShell();
+        }
+
+        /// <summary>Updates the header, profile rail and chart tabs from the current profile and theme.</summary>
+        public void RefreshShell()
+        {
+            if (AccelGUI == null || ProfileRail == null) return;
+
+            var scheme = Theme.CurrentScheme;
+            var names = AccelGUI.Settings.UserConfig.profiles.Select(p => p.name).ToList();
+
+            // Colored here rather than by Theme.ApplyTheme: a second pass would restyle the moved buttons as labels.
+            foreach (var panel in new Control[] { Header, HeaderButtons, ProfileRail, ChartTabs })
+            {
+                panel.BackColor = scheme.Surface;
+            }
+
+            HeaderTitle.Text = names[0];
+            HeaderTitle.ForeColor = scheme.OnBackground;
+            HeaderSubtitle.Text = $"{accelTypeDropX.Text} curve";
+            HeaderSubtitle.ForeColor = ColorScheme.Mix(scheme.OnBackground, scheme.Surface, 0.35);
+
+            ProfileRail.SuspendLayout();
+            ProfileRail.Controls.Clear();
+
+            foreach (var name in names)
+            {
+                var active = name == names[0];
+                var item = new Label
+                {
+                    Text = name,
+                    AutoSize = false,
+                    Size = new Size(156, 40),
+                    Margin = new Padding(0, 0, 0, 6),
+                    Padding = new Padding(10, 0, 0, 0),
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    AutoEllipsis = true,
+                    Cursor = Cursors.Hand,
+                    Font = new Font("Segoe UI", 9.75f, active ? FontStyle.Bold : FontStyle.Regular),
+                    BackColor = active ? scheme.Primary : scheme.Control,
+                    ForeColor = active ? ColorScheme.ReadableTextOn(scheme.Primary) : scheme.OnBackground
+                };
+                item.Click += (s, e) => AccelGUI.SwitchProfile(name);
+                ProfileRail.Controls.Add(item);
+            }
+
+            var add = new Label
+            {
+                Text = "+  Save as new",
+                AutoSize = false,
+                Size = new Size(156, 34),
+                Padding = new Padding(10, 0, 0, 0),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Cursor = Cursors.Hand,
+                Font = new Font("Segoe UI", 9.75f),
+                ForeColor = scheme.Primary
+            };
+            add.Click += (s, e) => AccelGUI.SaveProfileAs();
+            ProfileRail.Controls.Add(add);
+            ProfileRail.ResumeLayout();
+
+            for (int i = 0; i < ChartTabs.Controls.Count; i++)
+            {
+                var tab = ChartTabs.Controls[i];
+                var selected = i == SelectedChartTab;
+                tab.ForeColor = selected ? scheme.Primary : scheme.OnBackground;
+                tab.Font = new Font(tab.Font, selected ? FontStyle.Bold | FontStyle.Underline : FontStyle.Regular);
+            }
+        }
+
         public void ResetAutoScroll()
         {
             chartsPanel.AutoScrollPosition = Constants.Origin;
@@ -304,8 +451,8 @@ namespace grapher
 
             Size = new Size
             {
-                Width = Math.Min(workingArea.Width, optionsPanel.Size.Width + chartsPreferredSize.Width),
-                Height = Math.Min(workingArea.Height, chartsPreferredSize.Height + 48)
+                Width = Math.Min(workingArea.Width, ProfileRail.Width + optionsPanel.Size.Width + chartsPreferredSize.Width),
+                Height = Math.Min(workingArea.Height, chartsPreferredSize.Height + 48 + menuStrip1.Height + Header.Height + ChartTabs.Height)
             };
 
             Location = new Point
