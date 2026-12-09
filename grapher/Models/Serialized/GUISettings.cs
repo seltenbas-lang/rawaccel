@@ -38,7 +38,7 @@ namespace grapher.Models.Serialized
             Order = 6,
             DefaultValueHandling = DefaultValueHandling.Populate
         )]
-        [DefaultValue("Light Theme")]
+        [DefaultValue("Charcoal")]
         public string CurrentColorScheme { get; set; }
 
         #endregion Properties

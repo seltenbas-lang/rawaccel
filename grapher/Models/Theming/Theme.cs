@@ -298,44 +298,51 @@ namespace grapher.Models.Theming
 
         private static void DrawGradientButton(PaintEventArgs e, Button button)
         {
-            using (var brush = GetGradientBrush(button.ClientRectangle, CurrentScheme.Secondary,
-                       CurrentScheme.ButtonFace))
+            var g = e.Graphics;
+            var rect = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
+
+            g.Clear(button.Parent?.BackColor ?? CurrentScheme.Background);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            using (var pill = RoundedRect(rect, rect.Height / 2))
             {
-                e.Graphics.FillRectangle(brush, button.ClientRectangle);
-            }
-
-            TextRenderer.DrawText(e.Graphics, button.Text, button.Font, e.ClipRectangle, button.ForeColor,
-                TextFormatFlags);
-
-
-            var mousePos = button.PointToClient(Cursor.Position);
-            var isHovering = button.ClientRectangle.Contains(mousePos);
-
-            if (isHovering)
-            {
-                if ((Control.MouseButtons & MouseButtons.Left) != 0)
+                using (var brush = GetGradientBrush(rect, CurrentScheme.Secondary, CurrentScheme.ButtonFace))
                 {
-                    using (var brush = new SolidBrush(Color.FromArgb(63, 255, 255, 255)))
+                    g.FillPath(brush, pill);
+                }
+
+                var mousePos = button.PointToClient(Cursor.Position);
+                if (button.ClientRectangle.Contains(mousePos))
+                {
+                    var pressed = (Control.MouseButtons & MouseButtons.Left) != 0;
+                    using (var brush = new SolidBrush(pressed ? Color.FromArgb(63, 0, 0, 0) : Color.FromArgb(48, 255, 255, 255)))
                     {
-                        e.Graphics.FillRectangle(brush, button.ClientRectangle);
+                        g.FillPath(brush, pill);
                     }
                 }
-                else
+
+                using (var pen = new Pen(CurrentScheme.ButtonBorder))
                 {
-                    using (var brush = new SolidBrush(Color.FromArgb(63, 81, 81, 81)))
-                    {
-                        e.Graphics.FillRectangle(brush, button.ClientRectangle);
-                    }
+                    g.DrawPath(pen, pill);
                 }
             }
 
-            const int borderWidth = 2;
-            using (var pen = new Pen(CurrentScheme.ButtonBorder, borderWidth))
-            {
-                var borderRect = new Rectangle(borderWidth / 2, borderWidth / 2,
-                    button.ClientRectangle.Width - borderWidth, button.ClientRectangle.Height - borderWidth);
-                e.Graphics.DrawRectangle(pen, borderRect);
-            }
+            // Text color is picked against the middle of the gradient, not the theme's text color.
+            var middle = ColorScheme.Mix(CurrentScheme.Secondary, CurrentScheme.ButtonFace, 0.5);
+            TextRenderer.DrawText(g, button.Text, button.Font, button.ClientRectangle,
+                ColorScheme.ReadableTextOn(middle), TextFormatFlags);
+        }
+
+        private static GraphicsPath RoundedRect(Rectangle r, int radius)
+        {
+            var d = Math.Max(1, Math.Min(radius * 2, Math.Min(r.Width, r.Height)));
+            var path = new GraphicsPath();
+            path.AddArc(r.Left, r.Top, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
         }
 
         private static void CheckBox_Paint(object sender, PaintEventArgs e)
@@ -383,9 +390,7 @@ namespace grapher.Models.Theming
                     }
                 }
 
-                // A check mark in whichever of black or white reads better on the fill.
-                var fillIsDark = fill.R * 0.299 + fill.G * 0.587 + fill.B * 0.114 < 150;
-                using (var pen = new Pen(fillIsDark ? Color.White : Color.Black, 2f))
+                using (var pen = new Pen(ColorScheme.ReadableTextOn(fill), 2f))
                 {
                     pen.StartCap = pen.EndCap = LineCap.Round;
                     pen.LineJoin = LineJoin.Round;

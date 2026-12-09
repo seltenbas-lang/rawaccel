@@ -339,7 +339,7 @@ namespace grapher.Models.Serialized
         {
             if (GuiSettings == null || string.IsNullOrEmpty(GuiSettings.CurrentColorScheme))
             {
-                return "Light Theme";
+                return "Charcoal";
             }
 
             return GuiSettings.CurrentColorScheme;

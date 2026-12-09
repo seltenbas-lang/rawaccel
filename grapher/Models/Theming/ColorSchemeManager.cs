@@ -43,7 +43,7 @@ namespace grapher.Models.Theming
         {
             if (settings == null)
             {
-                return ColorScheme.LightTheme;
+                return ColorScheme.CharcoalTheme;
             }
 
             if (schemes == null)
@@ -52,7 +52,7 @@ namespace grapher.Models.Theming
             }
 
             var scheme = schemes.FirstOrDefault(s => s.Name == settings.CurrentColorScheme);
-            return scheme ?? ColorScheme.LightTheme;
+            return scheme ?? ColorScheme.CharcoalTheme;
         }
 
         public static IEnumerable<ColorScheme> LoadSchemes()
@@ -67,7 +67,7 @@ namespace grapher.Models.Theming
             var schemes = operations.LoadThemes();
 
             var scheme = schemes.FirstOrDefault(s=> s.Name == name);
-            return scheme ?? ColorScheme.LightTheme;
+            return scheme ?? ColorScheme.CharcoalTheme;
         }
     }
 }

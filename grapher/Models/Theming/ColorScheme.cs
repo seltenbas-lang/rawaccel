@@ -286,7 +286,16 @@ namespace grapher.Models.Theming
         }
 
         /// <summary>True when the background is dark, judged by perceived brightness.</summary>
-        public bool IsDark => Background.R * 0.299 + Background.G * 0.587 + Background.B * 0.114 < 128;
+        public bool IsDark => ReadableTextOn(Background) == Color.White;
+
+        /// <summary>Black or white, whichever has more contrast on <paramref name="fill"/> (WCAG luminance).</summary>
+        public static Color ReadableTextOn(Color fill)
+        {
+            double Channel(int v) { var c = v / 255.0; return c <= 0.03928 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }
+            var luminance = 0.2126 * Channel(fill.R) + 0.7152 * Channel(fill.G) + 0.0722 * Channel(fill.B);
+            // Contrast with black is (L + 0.05) / 0.05, with white 1.05 / (L + 0.05); they are equal at L = 0.179.
+            return luminance > 0.179 ? Color.Black : Color.White;
+        }
 
         private static Color Hex(string hex) => ColorTranslator.FromHtml(hex);
 
@@ -314,9 +323,19 @@ namespace grapher.Models.Theming
             Hex("#14201A"), Hex("#1A2A22"), Hex("#DCEBDF"),
             Hex("#6FCF97"), Hex("#E2C275"), Hex("#FF7A70"));
 
-        public static ColorScheme EmberTheme = FromPalette("Ember",
-            Hex("#1F1614"), Hex("#2A1E1B"), Hex("#F2E3DC"),
-            Hex("#FF8A4C"), Hex("#FFD166"), Hex("#6EC6FF"));
+        public static ColorScheme CharcoalTheme = MakeCharcoal();
+
+        private static ColorScheme MakeCharcoal()
+        {
+            var scheme = FromPalette("Charcoal",
+                Hex("#1E1E21"), Hex("#16171A"), Hex("#F2F2F3"),
+                Hex("#FF6B2C"), Hex("#FFB347"), Hex("#4FC3F7"), accentGradients: true);
+            // Pill buttons fade from Secondary to ButtonFace: amber into red, with no visible border.
+            scheme.ButtonFace = Hex("#F44336");
+            scheme.ButtonBorder = Hex("#F44336");
+            scheme.ControlBorder = Hex("#4E4E50");
+            return scheme;
+        }
 
         public static ColorScheme SynthwaveTheme = MakeSynthwave();
 
@@ -354,7 +373,7 @@ namespace grapher.Models.Theming
         {
             LightTheme, LightStreamerTheme, PaperTheme, MintTheme, SakuraTheme,
             DarkTheme, AccentedDarkTheme, DarkStreamerTheme, MidnightTheme, GraphiteTheme,
-            ForestTheme, EmberTheme, SynthwaveTheme, OledBlackTheme, HighContrastTheme
+            CharcoalTheme, ForestTheme, SynthwaveTheme, OledBlackTheme, HighContrastTheme
         };
     }
 }
