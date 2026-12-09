@@ -354,10 +354,14 @@ namespace grapher
             menuStrip1.Parent = this;
             menuStrip1.Dock = DockStyle.Top;
             optionsPanel.Dock = DockStyle.Right;
-            Controls.AddRange(new Control[] { Header, ProfileRail, ChartTabs, AnglePage, RulesPage, HistoryPage, OptionsPage });
+            // The charts and the pages share one Fill panel, so the form itself has a single Fill control to dock.
+            var content = new Panel { Dock = DockStyle.Fill };
+            chartsPanel.Parent = content;
+            content.Controls.AddRange(Pages);
+            Controls.AddRange(new Control[] { Header, ProfileRail, ChartTabs, content });
 
             // Docking runs from the back of the z-order to the front, so the Fill panel must come last.
-            foreach (var control in new Control[] { menuStrip1, Header, ProfileRail, optionsPanel, ChartTabs, AnglePage, RulesPage, HistoryPage, OptionsPage, chartsPanel })
+            foreach (var control in new Control[] { menuStrip1, Header, ProfileRail, optionsPanel, ChartTabs, content })
             {
                 control.BringToFront();
             }

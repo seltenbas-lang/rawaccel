@@ -1,5 +1,6 @@
 using grapher.Models.Serialized;
 using grapher.Models.Theming;
+using grapher.Models.Theming.Controls;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -84,16 +85,23 @@ namespace grapher
             Rules = ProfileRules.Load();
 
             RulesList = MakeList(("App", 240), ("Profile", 220));
-            RulesOn = new CheckBox { Text = "Rules on", AutoSize = true, Font = PageFont, Checked = Rules.Enabled, Margin = new Padding(0, 8, 16, 0) };
+            // Theme.ApplyTheme turns AutoSize off on checkboxes, so they get a fixed size.
+            RulesOn = new CheckBox { Text = "Rules on", Size = new Size(100, 26), Font = PageFont, Checked = Rules.Enabled, Margin = new Padding(0, 4, 12, 0) };
             RulesOn.CheckedChanged += (s, e) =>
             {
                 Rules.Enabled = RulesOn.Checked;
                 Rules.Save();
             };
 
-            RuleApp = new ComboBox { Width = 200, Font = PageFont };
-            RuleApp.DropDown += (s, e) => RuleApp.DataSource = WindowedAppNames();
-            RuleProfile = new ComboBox { Width = 180, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
+            RuleApp = new ThemeableComboBox { Width = 200, Font = PageFont };
+            RuleApp.DropDown += (s, e) =>
+            {
+                var typed = RuleApp.Text;
+                RuleApp.Items.Clear();
+                RuleApp.Items.AddRange(WindowedAppNames().ToArray<object>());
+                RuleApp.Text = typed;
+            };
+            RuleProfile = new ThemeableComboBox { Width = 180, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
 
             RulesPage = MakePage(
                 "Switch to a profile while an app or game is running, and back when it closes. " +
@@ -229,13 +237,13 @@ namespace grapher
         {
             var body = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
 
-            StartupChoice = new ComboBox { Width = 300, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
+            StartupChoice = new ThemeableComboBox { Width = 300, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
             StartupChoice.Items.AddRange(new object[] { "Do nothing", "Apply my settings (no window)", "Open Raw Accel (needed for rules)" });
             StartupChoice.SelectedIndex = CurrentStartupChoice();
             StartupChoice.SelectionChangeCommitted += (s, e) => SetStartupChoice(StartupChoice.SelectedIndex);
 
             var themes = ThemeMenuItem.DropDownItems.OfType<ToolStripMenuItem>().ToList();
-            ThemeChoice = new ComboBox { Width = 300, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
+            ThemeChoice = new ThemeableComboBox { Width = 300, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
             ThemeChoice.Items.AddRange(themes.Select(t => (object)t.Text).ToArray());
             ThemeChoice.SelectedIndex = themes.FindIndex(t => t.Checked);
             ThemeChoice.SelectionChangeCommitted += (s, e) => themes[ThemeChoice.SelectedIndex].PerformClick();
@@ -260,7 +268,7 @@ namespace grapher
         /// <summary>A checkbox kept in step with an existing menu item, so the menu's own handlers do the work.</summary>
         private static CheckBox MirrorMenuItem(ToolStripMenuItem item, string text)
         {
-            var box = new CheckBox { Text = text, AutoSize = true, Font = PageFont, Checked = item.Checked, Margin = new Padding(0, 0, 0, 6) };
+            var box = new CheckBox { Text = text, Size = new Size(380, 26), Font = PageFont, Checked = item.Checked, Margin = new Padding(0, 0, 0, 6) };
             box.CheckedChanged += (s, e) => { if (item.Checked != box.Checked) item.PerformClick(); };
             item.CheckedChanged += (s, e) => box.Checked = item.Checked;
             return box;
