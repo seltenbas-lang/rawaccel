@@ -37,7 +37,8 @@ namespace grapher
                     })
             });
             
-            var schemes = ColorSchemeManager.LoadSchemes().ToList();
+            // Light themes first, then dark, each alphabetical.
+            var schemes = ColorSchemeManager.LoadSchemes().OrderBy(s => s.IsDark).ThenBy(s => s.Name).ToList();
             var themeMenuItem = new ToolStripMenuItem("&Themes");
 
             themeMenuItem.DropDownItemClicked += (s, e) =>

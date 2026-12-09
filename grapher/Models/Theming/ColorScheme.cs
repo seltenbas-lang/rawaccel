@@ -1,4 +1,5 @@
-﻿using System.Drawing;
+﻿using System;
+using System.Drawing;
 using System.Xml.Serialization;
 using grapher.Models.Theming.IO;
 
@@ -231,6 +232,129 @@ namespace grapher.Models.Theming
             CheckBoxBackground = Color.FromArgb(87, 87, 87),
             CheckBoxBorder = Color.FromArgb(102, 102, 102),
             CheckBoxHover = Color.FromArgb(135, 135, 135)
+        };
+
+        /// <summary>
+        /// Builds a complete scheme from a handful of base colors, so every preset stays consistent.
+        /// All in-between shades are mixed from <paramref name="background"/> toward <paramref name="text"/>.
+        /// </summary>
+        public static ColorScheme FromPalette(string name, Color background, Color surface, Color text,
+            Color primary, Color secondary, Color movement, Color? field = null, bool accentGradients = false)
+        {
+            var fieldColor = field ?? Mix(background, text, 0.10);
+
+            return new ColorScheme
+            {
+                Name = name,
+                Primary = primary,
+                Secondary = secondary,
+                MouseMovement = movement,
+                ChartBackground = background,
+                ChartForeground = text,
+                Field = fieldColor,
+                OnField = Mix(text, fieldColor, 0.22),
+                OnFocusedField = text,
+                EditedField = Mix(fieldColor, secondary, 0.30),
+                OnEditedField = text,
+                ButtonFace = Mix(background, text, 0.14),
+                ButtonBorder = Mix(background, text, 0.30),
+                Control = Mix(background, text, 0.06),
+                ControlBorder = Mix(background, text, 0.28),
+                OnControl = text,
+                DisabledControl = Mix(background, text, 0.07),
+                OnDisabledControl = Mix(background, text, 0.48),
+                Background = background,
+                OnBackground = text,
+                Surface = surface,
+                MenuBackground = surface,
+                MenuSelectedBorder = primary,
+                MenuSelected = Mix(surface, primary, 0.28),
+                CheckBoxChecked = primary,
+                CheckBoxBackground = fieldColor,
+                CheckBoxBorder = Mix(background, text, 0.38),
+                CheckBoxHover = Mix(fieldColor, primary, 0.30),
+                UseAccentGradientsForCheckboxes = accentGradients,
+                UseAccentGradientsForButtons = accentGradients
+            };
+        }
+
+        /// <summary>Blend <paramref name="a"/> toward <paramref name="b"/> by <paramref name="t"/> (0..1).</summary>
+        public static Color Mix(Color a, Color b, double t)
+        {
+            int Lerp(int x, int y) => (int)Math.Round(x + (y - x) * t);
+            return Color.FromArgb(Lerp(a.R, b.R), Lerp(a.G, b.G), Lerp(a.B, b.B));
+        }
+
+        /// <summary>True when the background is dark, judged by perceived brightness.</summary>
+        public bool IsDark => Background.R * 0.299 + Background.G * 0.587 + Background.B * 0.114 < 128;
+
+        private static Color Hex(string hex) => ColorTranslator.FromHtml(hex);
+
+        public static ColorScheme PaperTheme = FromPalette("Paper",
+            Hex("#F7F5F0"), Hex("#EDE9E1"), Hex("#2B2A27"),
+            Hex("#2F6FED"), Hex("#E07A2F"), Hex("#C8323C"), field: Color.White);
+
+        public static ColorScheme MintTheme = FromPalette("Mint",
+            Hex("#F2FAF6"), Hex("#E3F1EA"), Hex("#1F3A2E"),
+            Hex("#13896F"), Hex("#D9822B"), Hex("#C8323C"), field: Color.White);
+
+        public static ColorScheme SakuraTheme = FromPalette("Sakura",
+            Hex("#FFF6F8"), Hex("#FAE6EC"), Hex("#3B2A30"),
+            Hex("#D6336C"), Hex("#7048E8"), Hex("#E8590C"), field: Color.White);
+
+        public static ColorScheme MidnightTheme = FromPalette("Midnight",
+            Hex("#0F1420"), Hex("#161C2B"), Hex("#E3E8F2"),
+            Hex("#6EA8FE"), Hex("#F5B971"), Hex("#FF6B81"));
+
+        public static ColorScheme GraphiteTheme = FromPalette("Graphite",
+            Hex("#1E1E1E"), Hex("#262627"), Hex("#D6D6D6"),
+            Hex("#4FC1FF"), Hex("#C586C0"), Hex("#F48771"));
+
+        public static ColorScheme ForestTheme = FromPalette("Forest",
+            Hex("#14201A"), Hex("#1A2A22"), Hex("#DCEBDF"),
+            Hex("#6FCF97"), Hex("#E2C275"), Hex("#FF7A70"));
+
+        public static ColorScheme EmberTheme = FromPalette("Ember",
+            Hex("#1F1614"), Hex("#2A1E1B"), Hex("#F2E3DC"),
+            Hex("#FF8A4C"), Hex("#FFD166"), Hex("#6EC6FF"));
+
+        public static ColorScheme SynthwaveTheme = MakeSynthwave();
+
+        private static ColorScheme MakeSynthwave()
+        {
+            var scheme = FromPalette("Synthwave",
+                Hex("#1A1033"), Hex("#22153F"), Hex("#EDE6FF"),
+                Hex("#FF4FD8"), Hex("#3DF5FF"), Hex("#FFE066"), accentGradients: true);
+            // Light text on a bright cyan gradient is hard to read, so buttons stay solid.
+            scheme.UseAccentGradientsForButtons = false;
+            return scheme;
+        }
+
+        public static ColorScheme OledBlackTheme = FromPalette("OLED Black",
+            Hex("#000000"), Hex("#0B0B0B"), Hex("#E6E6E6"),
+            Hex("#8AB4F8"), Hex("#FDD663"), Hex("#F28B82"));
+
+        public static ColorScheme HighContrastTheme = MakeHighContrast();
+
+        private static ColorScheme MakeHighContrast()
+        {
+            var scheme = FromPalette("High Contrast",
+                Color.Black, Color.Black, Color.White,
+                Hex("#FFFF00"), Hex("#00FFFF"), Hex("#FF5C5C"), field: Color.Black);
+            scheme.ControlBorder = Color.White;
+            scheme.ButtonBorder = Color.White;
+            scheme.CheckBoxBorder = Color.White;
+            scheme.OnField = Color.White;
+            scheme.OnDisabledControl = Hex("#BFBFBF");
+            return scheme;
+        }
+
+        /// <summary>Every preset shipped with the app, written to the themes folder when missing.</summary>
+        public static ColorScheme[] BuiltIn => new[]
+        {
+            LightTheme, LightStreamerTheme, PaperTheme, MintTheme, SakuraTheme,
+            DarkTheme, AccentedDarkTheme, DarkStreamerTheme, MidnightTheme, GraphiteTheme,
+            ForestTheme, EmberTheme, SynthwaveTheme, OledBlackTheme, HighContrastTheme
         };
     }
 }

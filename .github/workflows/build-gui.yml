@@ -1,0 +1,35 @@
+# Builds the Raw Accel settings app (rawaccel.exe + wrapper.dll) and writer.exe on Windows.
+# The kernel driver is not built here: it must be signed through Microsoft, so use the
+# driver from the official Raw Accel release and drop these files next to it.
+name: Build GUI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: nuget/setup-nuget@v2
+
+      - name: Restore NuGet packages
+        run: nuget restore rawaccel.sln
+
+      - name: Build grapher and writer
+        run: msbuild rawaccel.sln /t:grapher;writer /p:Configuration=Release /p:Platform=x64 /m
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rawaccel-gui-x64
+          path: |
+            x64/Release/rawaccel.exe
+            x64/Release/wrapper.dll
+            x64/Release/writer.exe
+            x64/Release/Newtonsoft.Json.dll
+          if-no-files-found: error

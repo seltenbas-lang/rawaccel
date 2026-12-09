@@ -47,7 +47,9 @@ namespace grapher.Models.Theming
 
         public override Color ImageMarginGradientEnd => Theme.CurrentScheme.Control;
 
-        public override Color SeparatorDark => Color.Black;
+        public override Color SeparatorDark => Theme.CurrentScheme.ControlBorder;
+
+        public override Color SeparatorLight => Theme.CurrentScheme.Control;
 
         public override Color MenuBorder => Theme.CurrentScheme.ControlBorder;
     }

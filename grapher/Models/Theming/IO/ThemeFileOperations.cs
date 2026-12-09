@@ -15,34 +15,29 @@ namespace grapher.Models.Theming.IO
         {
             ThemePath = Path.Combine(Environment.CurrentDirectory, "themes");
 
-            var pathFound = Directory.Exists(ThemePath);
+            Directory.CreateDirectory(ThemePath);
+            CreateMissingDefaultThemes();
 
-            if (!pathFound)
-            {
-                Directory.CreateDirectory(ThemePath);
-                CreateDefaultThemes();
-            }
-
-
-            var files = Directory.GetFiles(ThemePath);
+            var files = Directory.GetFiles(ThemePath, "*.xml");
             return files.Select(XDocument.Load)
                 .Select(ColorSchemeManager.FromXml);
         }
 
-        private void CreateDefaultThemes()
+        /// <summary>
+        /// Writes each preset theme that has no file yet. Existing files are left alone, so edits
+        /// people made to a preset survive, and presets added in a new version still show up.
+        /// </summary>
+        private void CreateMissingDefaultThemes()
         {
-            // Save all the "preset" themes
-            var lightTheme = ColorScheme.LightTheme;
-            var lightStreamerTheme = ColorScheme.LightStreamerTheme;
-            var darkTheme = ColorScheme.DarkTheme;
-            var darkStreamerTheme = ColorScheme.DarkStreamerTheme;
-            var accentedDarkTheme = ColorScheme.AccentedDarkTheme;
+            foreach (var scheme in ColorScheme.BuiltIn)
+            {
+                var filename = scheme.Name.Replace(" ", "");
 
-            SaveScheme(lightTheme, "LightTheme");
-            SaveScheme(lightStreamerTheme, "LightStreamerTheme");
-            SaveScheme(darkTheme, "DarkTheme");
-            SaveScheme(darkStreamerTheme, "DarkStreamerTheme");
-            SaveScheme(accentedDarkTheme, "AccentedDarkTheme");
+                if (!File.Exists(Path.Combine(ThemePath, $"{filename}.xml")))
+                {
+                    SaveScheme(scheme, filename);
+                }
+            }
         }
 
         public bool SaveScheme(ColorScheme scheme, string filename)

@@ -2,6 +2,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
 using grapher.Models.Theming.Controls;
@@ -32,6 +33,7 @@ namespace grapher.Models.Theming
         {
             form.BackColor = CurrentScheme.Background;
             form.ForeColor = CurrentScheme.OnBackground;
+            ApplyTitleBar(form);
 
             if (form.HasChildren)
             {
@@ -58,6 +60,47 @@ namespace grapher.Models.Theming
             {
                 ApplyTheme(item);
             }
+        }
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        /// <summary>
+        /// Dark themes get a dark window title bar (Windows 10 1809 and later). Older Windows
+        /// simply ignores the request and keeps the standard title bar.
+        /// </summary>
+        private static void ApplyTitleBar(Form form)
+        {
+            if (!form.IsHandleCreated)
+            {
+                form.HandleCreated -= Form_HandleCreated;
+                form.HandleCreated += Form_HandleCreated;
+                return;
+            }
+
+            var useDark = CurrentScheme.IsDark ? 1 : 0;
+
+            try
+            {
+                // 20 is DWMWA_USE_IMMERSIVE_DARK_MODE; builds before Windows 10 20H1 used 19.
+                if (DwmSetWindowAttribute(form.Handle, 20, ref useDark, sizeof(int)) != 0)
+                {
+                    DwmSetWindowAttribute(form.Handle, 19, ref useDark, sizeof(int));
+                }
+            }
+            catch (DllNotFoundException)
+            {
+            }
+            catch (EntryPointNotFoundException)
+            {
+            }
+        }
+
+        private static void Form_HandleCreated(object sender, EventArgs e)
+        {
+            var form = (Form)sender;
+            form.HandleCreated -= Form_HandleCreated;
+            ApplyTitleBar(form);
         }
 
         private static void ApplyTheme(ToolStripDropDownItem item)
@@ -133,6 +176,11 @@ namespace grapher.Models.Theming
                         button.FlatAppearance.BorderColor = CurrentScheme.ButtonBorder;
                         button.ForeColor = CurrentScheme.OnControl;
                         button.BackColor = CurrentScheme.ButtonFace;
+                        button.FlatAppearance.BorderSize = 1;
+                        button.FlatAppearance.MouseOverBackColor =
+                            ColorScheme.Mix(CurrentScheme.ButtonFace, CurrentScheme.Primary, 0.22);
+                        button.FlatAppearance.MouseDownBackColor =
+                            ColorScheme.Mix(CurrentScheme.ButtonFace, CurrentScheme.Primary, 0.40);
                         button.Paint += Button_Paint;
                         button.EnabledChanged += Button_EnabledChanged;
 
@@ -293,70 +341,75 @@ namespace grapher.Models.Theming
         private static void CheckBox_Paint(object sender, PaintEventArgs e)
         {
             var checkBox = (CheckBox)sender;
+            var g = e.Graphics;
 
-            e.Graphics.Clear(CurrentScheme.Surface);
-            const int checkBoxSize = 13;
-            const int textSpacing = 5;
+            g.Clear(checkBox.Parent?.BackColor ?? CurrentScheme.Surface);
+
+            const int checkBoxSize = 14;
+            const int textSpacing = 6;
+
+            // Center the box on the text line instead of pinning it to the top edge.
+            var box = new Rectangle(0, Math.Max(0, (checkBox.Height - checkBoxSize) / 2),
+                checkBoxSize - 1, checkBoxSize - 1);
 
             const int textOffset = checkBoxSize + textSpacing;
-            var textBounds = new Rectangle(textOffset, 0, e.ClipRectangle.Width - textOffset,
-                e.ClipRectangle.Height);
-            TextRenderer.DrawText(e.Graphics, checkBox.Text, checkBox.Font, textBounds, checkBox.ForeColor,
-                TextFormatFlags);
+            var textBounds = new Rectangle(textOffset, 0, checkBox.Width - textOffset, checkBox.Height);
+            var textColor = checkBox.Enabled ? checkBox.ForeColor : CurrentScheme.OnDisabledControl;
+            TextRenderer.DrawText(g, checkBox.Text, checkBox.Font, textBounds, textColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
 
-            var pt = new Point(0, 0);
-            var rect = new Rectangle(pt, new Size(checkBoxSize, checkBoxSize));
+            var isHovering = checkBox.Enabled && checkBox.ClientRectangle.Contains(checkBox.PointToClient(Cursor.Position));
 
-            var mousePos = checkBox.PointToClient(Cursor.Position);
-            var isHovering = checkBox.ClientRectangle.Contains(mousePos);
-
-            if (isHovering)
-            {
-                using (var brush = new SolidBrush(CurrentScheme.CheckBoxHover))
-                {
-                    e.Graphics.FillRectangle(brush, rect);
-                }
-            }
-            else
-            {
-                using (var brush = new SolidBrush(CurrentScheme.CheckBoxBackground))
-                {
-                    e.Graphics.FillRectangle(brush, rect);
-                }
-            }
+            g.SmoothingMode = SmoothingMode.AntiAlias;
 
             if (checkBox.Checked)
             {
-                const int padding = 2;
-                var selectRect = new Rectangle(
-                    new Point(padding, padding),
-                    new Size(checkBoxSize - Convert.ToInt32(padding * 1.5),
-                        checkBoxSize - Convert.ToInt32(padding * 1.5)
-                    )
-                );
+                var fill = isHovering
+                    ? ColorScheme.Mix(CurrentScheme.CheckBoxChecked, CurrentScheme.OnBackground, 0.15)
+                    : CurrentScheme.CheckBoxChecked;
 
                 if (CurrentScheme.UseAccentGradientsForCheckboxes)
                 {
-                    using (var brush = GetGradientBrush(rect,
-                               isHovering ? CurrentScheme.CheckBoxHover : CurrentScheme.CheckBoxChecked,
-                               CurrentScheme.Primary)
-                          )
+                    using (var brush = GetGradientBrush(box, fill, CurrentScheme.Secondary))
                     {
-                        e.Graphics.FillRectangle(brush, selectRect);
+                        g.FillRectangle(brush, box);
                     }
                 }
                 else
                 {
-                    using (var brush = new SolidBrush(CurrentScheme.CheckBoxChecked))
+                    using (var brush = new SolidBrush(fill))
                     {
-                        e.Graphics.FillRectangle(brush, selectRect);
+                        g.FillRectangle(brush, box);
                     }
+                }
+
+                // A check mark in whichever of black or white reads better on the fill.
+                var fillIsDark = fill.R * 0.299 + fill.G * 0.587 + fill.B * 0.114 < 150;
+                using (var pen = new Pen(fillIsDark ? Color.White : Color.Black, 2f))
+                {
+                    pen.StartCap = pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+                    g.DrawLines(pen, new[]
+                    {
+                        new PointF(box.Left + box.Width * 0.22f, box.Top + box.Height * 0.52f),
+                        new PointF(box.Left + box.Width * 0.42f, box.Top + box.Height * 0.72f),
+                        new PointF(box.Left + box.Width * 0.78f, box.Top + box.Height * 0.30f)
+                    });
+                }
+            }
+            else
+            {
+                using (var brush = new SolidBrush(isHovering ? CurrentScheme.CheckBoxHover : CurrentScheme.CheckBoxBackground))
+                {
+                    g.FillRectangle(brush, box);
                 }
             }
 
-            using (var pen = new Pen(CurrentScheme.CheckBoxBorder))
+            g.SmoothingMode = SmoothingMode.None;
+
+            using (var pen = new Pen(isHovering ? CurrentScheme.Primary : CurrentScheme.CheckBoxBorder))
             {
-                e.Graphics.DrawRectangle(pen, rect);
+                g.DrawRectangle(pen, box);
             }
         }
 
@@ -386,16 +439,19 @@ namespace grapher.Models.Theming
             chart.ChartAreas[0].AxisY.MajorTickMark.LineColor = CurrentScheme.ChartForeground;
             chart.ChartAreas[0].AxisX.MajorTickMark.LineColor = CurrentScheme.ChartForeground;
 
-            chart.ChartAreas[0].AxisX.MajorGrid.LineColor = CurrentScheme.ChartForeground;
-            chart.ChartAreas[0].AxisY.MajorGrid.LineColor = CurrentScheme.ChartForeground;
+            // Grid lines are blended into the background so the curves stand out, not the grid.
+            var majorGrid = ColorScheme.Mix(CurrentScheme.ChartBackground, CurrentScheme.ChartForeground, 0.22);
+            var minorGrid = ColorScheme.Mix(CurrentScheme.ChartBackground, CurrentScheme.ChartForeground, 0.12);
+            chart.ChartAreas[0].AxisX.MajorGrid.LineColor = majorGrid;
+            chart.ChartAreas[0].AxisY.MajorGrid.LineColor = majorGrid;
 
-            chart.ChartAreas[0].AxisX.MinorGrid.LineColor = CurrentScheme.ChartForeground;
+            chart.ChartAreas[0].AxisX.MinorGrid.LineColor = minorGrid;
             chart.Legends[0].ForeColor = CurrentScheme.ChartForeground;
 
             chart.ChartAreas[0].AxisX.TitleForeColor = CurrentScheme.ChartForeground;
             chart.ChartAreas[0].AxisY.TitleForeColor = CurrentScheme.ChartForeground;
 
-            chart.ChartAreas[0].BorderColor = CurrentScheme.ChartForeground;
+            chart.ChartAreas[0].BorderColor = majorGrid;
         }
     }
 }

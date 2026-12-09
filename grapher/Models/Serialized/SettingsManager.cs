@@ -351,18 +351,21 @@ namespace grapher.Models.Serialized
             {
                 item.Click += (s, e) =>
                 {
-                    if (GuiSettings.CurrentColorScheme == item.Name)
+                    if (GuiSettings.CurrentColorScheme == item.Text)
                     {
                         return;
                     }
 
                     SelectedTheme = item.Text;
                     var colorScheme = ColorSchemeManager.FromName(item.Text);
+                    var switchedLightAndDark = Theme.CurrentScheme.IsDark != colorScheme.IsDark;
 
                     Theme.CurrentScheme = colorScheme;
                     Theme.Apply(Form);
                     GuiSettings.CurrentColorScheme = colorScheme.Name;
                     GuiSettings.Save();
+
+                    if (!switchedLightAndDark) return;
 
                     MessageBox.Show(@"If you switched between a light and dark theme, some colors might be off. 
 If this is the case, please restart the app to apply all colors correctly."); 
