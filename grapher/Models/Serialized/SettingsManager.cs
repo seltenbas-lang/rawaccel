@@ -189,6 +189,7 @@ namespace grapher.Models.Serialized
                 UserConfig = settings;
                 ActiveConfig = settings;
                 File.WriteAllText(Constants.DefaultSettingsFileName, settings.ToJSON());
+                SettingsHistory.Record(settings.ToJSON(), settings.profiles[0].name);
 
                 new Thread(() => ActiveConfig.Activate()).Start();
             }

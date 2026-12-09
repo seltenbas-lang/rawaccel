@@ -143,6 +143,10 @@
     <Compile Include="Models\Charts\ChartXY.cs" />
     <Compile Include="Models\Fields\Field.cs" />
     <Compile Include="Models\Fields\FieldXY.cs" />
+    <Compile Include="Form1.Pages.cs">
+      <DependentUpon>Form1.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Form1.cs">
       <SubType>Form</SubType>
     </Compile>
@@ -173,6 +177,7 @@
     <Compile Include="Models\Options\SwitchOption.cs" />
     <Compile Include="Models\Options\TextOption.cs" />
     <Compile Include="Models\Serialized\GUISettings.cs" />
+    <Compile Include="Models\Serialized\ProfileRules.cs" />
     <Compile Include="Models\Serialized\SettingsManager.cs" />
     <Compile Include="Models\Theming\ColorScheme.cs" />
     <Compile Include="Models\Theming\Controls\ThemeableComboBox.cs">

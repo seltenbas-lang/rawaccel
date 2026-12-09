@@ -261,6 +261,7 @@ namespace grapher
                 LutApplyActiveYLabel);
 
             menuStrip1.Items.Insert(menuStrip1.Items.IndexOf(themeMenuItem), AccelGUI.MakeProfilesMenu());
+            ThemeMenuItem = themeMenuItem;
             BuildShell();
             // Theme.Apply resets label colors, so restyle the shell once the theme switch has finished.
             themeMenuItem.DropDownItemClicked += (s, e) => BeginInvoke((Action)RefreshShell);
@@ -338,7 +339,7 @@ namespace grapher
             };
 
             ChartTabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(12, 6, 0, 0) };
-            var tabNames = new[] { "Sensitivity", "Velocity", "Gain", "Angle" };
+            var tabNames = new[] { "Sensitivity", "Velocity", "Gain", "Angle", "Rules", "History", "Options" };
             for (int i = 0; i < tabNames.Length; i++)
             {
                 var index = i;
@@ -348,14 +349,15 @@ namespace grapher
             }
 
             BuildAnglePage();
+            BuildPages();
 
             menuStrip1.Parent = this;
             menuStrip1.Dock = DockStyle.Top;
             optionsPanel.Dock = DockStyle.Right;
-            Controls.AddRange(new Control[] { Header, ProfileRail, ChartTabs, AnglePage });
+            Controls.AddRange(new Control[] { Header, ProfileRail, ChartTabs, AnglePage, RulesPage, HistoryPage, OptionsPage });
 
             // Docking runs from the back of the z-order to the front, so the Fill panel must come last.
-            foreach (var control in new Control[] { menuStrip1, Header, ProfileRail, optionsPanel, ChartTabs, AnglePage, chartsPanel })
+            foreach (var control in new Control[] { menuStrip1, Header, ProfileRail, optionsPanel, ChartTabs, AnglePage, RulesPage, HistoryPage, OptionsPage, chartsPanel })
             {
                 control.BringToFront();
             }
@@ -370,11 +372,12 @@ namespace grapher
         {
             SelectedChartTab = index;
 
-            // Tab 3 is the Angle page, which takes the chart area's place.
-            var angle = index == 3;
-            AnglePage.Visible = angle;
-            chartsPanel.Visible = !angle;
-            if (!angle) AccelGUI.AccelCharts.ShowOnly(index);
+            // Tabs from 3 on are pages that take the chart area's place.
+            var page = index >= 3 ? Pages[index - 3] : null;
+            foreach (var p in Pages) p.Visible = p == page;
+            chartsPanel.Visible = page == null;
+            if (page == null) AccelGUI.AccelCharts.ShowOnly(index);
+            if (page == HistoryPage) RefreshHistory();
 
             RefreshShell();
         }
@@ -533,10 +536,17 @@ namespace grapher
             var names = AccelGUI.Settings.UserConfig.profiles.Select(p => p.name).ToList();
 
             // Colored here rather than by Theme.ApplyTheme: a second pass would restyle the moved buttons as labels.
-            foreach (var panel in new Control[] { Header, HeaderButtons, ProfileRail, ChartTabs, AnglePage })
+            foreach (var panel in new Control[] { Header, HeaderButtons, ProfileRail, ChartTabs })
             {
                 panel.BackColor = scheme.Surface;
             }
+            foreach (var page in Pages)
+            {
+                page.BackColor = scheme.Surface;
+                RecolorPage(page, scheme);
+            }
+            RefreshRules();
+            ThemeChoice.SelectedIndex = ThemeMenuItem.DropDownItems.OfType<ToolStripMenuItem>().ToList().FindIndex(t => t.Checked);
 
             HeaderTitle.Text = names[0];
             HeaderTitle.ForeColor = scheme.OnBackground;
@@ -544,8 +554,6 @@ namespace grapher
             HeaderSubtitle.ForeColor = ColorScheme.Mix(scheme.OnBackground, scheme.Surface, 0.35);
 
             SnapBox.Value = (decimal)Math.Max(0, Math.Min(45, AccelGUI.Settings.ActiveProfile.snap));
-            SnapBox.BackColor = scheme.Field;
-            SnapBox.ForeColor = scheme.OnField;
             UpdateAngleReadout();
             AngleCanvas.Invalidate();
 
@@ -673,6 +681,8 @@ namespace grapher
                 {
                     if (!gui) lnk.Arguments = Constants.DefaultSettingsFileName;
                     lnk.TargetPath = $@"{Application.StartupPath}\{name}.exe";
+                    // Settings files are found relative to the working directory.
+                    lnk.WorkingDirectory = Application.StartupPath;
                     lnk.Save();
                 }
                 finally
