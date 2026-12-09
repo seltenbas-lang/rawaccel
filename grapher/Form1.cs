@@ -259,6 +259,8 @@ namespace grapher
                 LutApplyActiveXLabel,
                 LutApplyActiveYLabel);
 
+            menuStrip1.Items.Insert(menuStrip1.Items.IndexOf(themeMenuItem), AccelGUI.MakeProfilesMenu());
+
         }
 
         #endregion Constructor

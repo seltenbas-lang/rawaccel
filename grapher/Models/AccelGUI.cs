@@ -4,9 +4,11 @@ using grapher.Models.Devices;
 using grapher.Models.Mouse;
 using grapher.Models.Options;
 using grapher.Models.Serialized;
+using grapher.Models.Theming;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
 
@@ -151,6 +153,118 @@ namespace grapher
                 }
                 else
                 {
+                    RefreshActive();
+                    Settings.SetActiveHandles();
+                    return;
+                }
+            }
+            catch (ApplicationException e)
+            {
+                error_message = e.Message;
+            }
+
+            using (var form = new MessageDialog(error_message, "bad input"))
+            {
+                form.ShowDialog();
+            }
+        }
+
+        /// <summary>
+        /// The Profiles menu. The first profile is the one in use, also by every mouse without its
+        /// own profile in the Device Menu. Items are rebuilt each time the menu opens.
+        /// </summary>
+        public ToolStripMenuItem MakeProfilesMenu()
+        {
+            var menu = new ToolStripMenuItem("&Profiles");
+            menu.DropDownItems.Add("-"); // a menu with no items never opens, so start with a placeholder
+
+            menu.DropDownOpening += (s, e) =>
+            {
+                var names = Settings.UserConfig.profiles.Select(p => p.name).ToList();
+                menu.DropDownItems.Clear();
+
+                for (int i = 0; i < names.Count; i++)
+                {
+                    var name = names[i];
+                    menu.DropDownItems.Add(new ToolStripMenuItem(name, null, (_, __) => SwitchProfile(name)) { Checked = i == 0 });
+                }
+
+                menu.DropDownItems.Add(new ToolStripSeparator());
+                menu.DropDownItems.Add("Save current settings as...", null, (_, __) => SaveProfileAs());
+                menu.DropDownItems.Add(new ToolStripMenuItem($"Delete \"{names[0]}\"", null, (_, __) => DeleteActiveProfile())
+                {
+                    Enabled = names.Count > 1
+                });
+
+                foreach (ToolStripItem item in menu.DropDownItems)
+                {
+                    item.BackColor = Theme.CurrentScheme.MenuBackground;
+                    item.ForeColor = Theme.CurrentScheme.OnControl;
+                }
+            };
+
+            return menu;
+        }
+
+        private void SwitchProfile(string name)
+        {
+            if (Settings.UserProfile.name == name) return;
+
+            ApplyProfiles(profiles =>
+            {
+                var chosen = profiles.First(p => p.name == name);
+                profiles.Remove(chosen);
+                profiles.Insert(0, chosen);
+            });
+        }
+
+        private void SaveProfileAs()
+        {
+            // InputBox returns an empty string when cancelled.
+            var name = Microsoft.VisualBasic.Interaction.InputBox("Name for this profile:", "Save profile").Trim();
+            if (name.Length == 0) return;
+
+            if (Settings.UserConfig.profiles.Any(p => p.name == name) &&
+                MessageBox.Show($"A profile named \"{name}\" already exists. Replace it?", "Save profile",
+                    MessageBoxButtons.YesNo) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            var profile = MakeSettingsFromFields();
+            profile.name = name;
+
+            ApplyProfiles(profiles =>
+            {
+                profiles.RemoveAll(p => p.name == name);
+                profiles.Insert(0, profile);
+            });
+        }
+
+        private void DeleteActiveProfile()
+        {
+            var name = Settings.UserProfile.name;
+
+            if (MessageBox.Show($"Delete the profile \"{name}\"? The next profile in the list will be used instead.",
+                    "Delete profile", MessageBoxButtons.YesNo) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            ApplyProfiles(profiles => profiles.RemoveAt(0));
+        }
+
+        private void ApplyProfiles(Action<List<Profile>> edit)
+        {
+            string error_message;
+
+            try
+            {
+                ButtonDelay(WriteButton);
+
+                if (Settings.TryActivateProfiles(edit, out error_message))
+                {
+                    RefreshUser();
                     RefreshActive();
                     Settings.SetActiveHandles();
                     return;

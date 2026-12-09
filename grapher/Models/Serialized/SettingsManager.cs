@@ -196,8 +196,23 @@ namespace grapher.Models.Serialized
             return errors == null;
         }
 
+        /// <summary>
+        /// Edits the list of profiles (the first one is in use) and applies the result after the usual checks.
+        /// </summary>
+        public bool TryActivateProfiles(Action<List<Profile>> edit, out string errors)
+        {
+            // A JSON round trip gives a separate copy; Convert then rebuilds the per-profile accel data and validates.
+            var copy = DriverConfig.Convert(UserConfig.ToJSON()).Item1;
+            edit(copy.profiles);
+            var (cfg, err) = DriverConfig.Convert(copy.ToJSON());
+            errors = err;
+            return cfg != null && TryActivate(cfg, out errors);
+        }
+
         public void SetHiddenOptions(Profile settings)
         {
+            // Keep the profile's name, or every Apply renames it to "default" and breaks device assignments.
+            settings.name = UserProfile.name;
             settings.snap = UserProfile.snap;
             settings.maximumSpeed = UserProfile.maximumSpeed;
             settings.minimumSpeed = UserProfile.minimumSpeed;

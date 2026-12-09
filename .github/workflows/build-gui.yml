@@ -22,7 +22,7 @@ jobs:
         run: nuget restore rawaccel.sln
 
       - name: Build grapher and writer
-        run: msbuild rawaccel.sln /t:grapher;writer /p:Configuration=Release /p:Platform=x64 /m
+        run: msbuild rawaccel.sln "/t:grapher;writer" /p:Configuration=Release /p:Platform=x64 /m
 
       - uses: actions/upload-artifact@v4
         with:
