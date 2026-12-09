@@ -254,7 +254,7 @@ namespace grapher
             ApplyProfiles(profiles => profiles.RemoveAt(0));
         }
 
-        private void ApplyProfiles(Action<List<Profile>> edit)
+        public void ApplyProfiles(Action<List<Profile>> edit)
         {
             string error_message;
 

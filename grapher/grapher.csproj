@@ -133,6 +133,7 @@
     <Compile Include="Models\Devices\DeviceDialogItem.cs" />
     <Compile Include="Models\Mouse\MouseData.cs" />
     <Compile Include="Models\Mouse\MouseWatcher.cs" />
+    <Compile Include="Models\Mouse\SwipeAngle.cs" />
     <Compile Include="Models\Mouse\PointData.cs" />
     <Compile Include="Models\Options\AccelTypeOptions.cs" />
     <Compile Include="Models\Options\AccelOptionSet.cs" />

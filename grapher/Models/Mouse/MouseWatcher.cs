@@ -738,6 +738,9 @@ namespace grapher.Models.Mouse
 
         #region Methods
 
+        /// <summary>Each relative move from the active mice, with left/up multipliers already removed.</summary>
+        public event Action<double, double> RelativeMove;
+
         public void UpdateLastMove()
         {
             MouseData.Get(out var x, out var y);
@@ -801,6 +804,7 @@ namespace grapher.Models.Mouse
 
                 MouseData.Set(rawInput.Data.Mouse.LastX, rawInput.Data.Mouse.LastY);
                 AccelCharts.MakeDots(x, y, time);
+                RelativeMove?.Invoke(x, y);
             }
 
         }

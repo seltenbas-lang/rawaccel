@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using grapher.Models;
 using System.IO;
 using grapher.Models.Serialized;
+using grapher.Models.Mouse;
 using grapher.Models.Theming;
 using grapher.Common;
 
@@ -337,7 +338,7 @@ namespace grapher
             };
 
             ChartTabs = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 36, Padding = new Padding(12, 6, 0, 0) };
-            var tabNames = new[] { "Sensitivity", "Velocity", "Gain" };
+            var tabNames = new[] { "Sensitivity", "Velocity", "Gain", "Angle" };
             for (int i = 0; i < tabNames.Length; i++)
             {
                 var index = i;
@@ -346,13 +347,15 @@ namespace grapher
                 ChartTabs.Controls.Add(tab);
             }
 
+            BuildAnglePage();
+
             menuStrip1.Parent = this;
             menuStrip1.Dock = DockStyle.Top;
             optionsPanel.Dock = DockStyle.Right;
-            Controls.AddRange(new Control[] { Header, ProfileRail, ChartTabs });
+            Controls.AddRange(new Control[] { Header, ProfileRail, ChartTabs, AnglePage });
 
             // Docking runs from the back of the z-order to the front, so the Fill panel must come last.
-            foreach (var control in new Control[] { menuStrip1, Header, ProfileRail, optionsPanel, ChartTabs, chartsPanel })
+            foreach (var control in new Control[] { menuStrip1, Header, ProfileRail, optionsPanel, ChartTabs, AnglePage, chartsPanel })
             {
                 control.BringToFront();
             }
@@ -366,8 +369,159 @@ namespace grapher
         private void SelectChartTab(int index)
         {
             SelectedChartTab = index;
-            AccelGUI.AccelCharts.ShowOnly(index);
+
+            // Tab 3 is the Angle page, which takes the chart area's place.
+            var angle = index == 3;
+            AnglePage.Visible = angle;
+            chartsPanel.Visible = !angle;
+            if (!angle) AccelGUI.AccelCharts.ShowOnly(index);
+
             RefreshShell();
+        }
+
+        private Panel AnglePage;
+        private PictureBox AngleCanvas;
+        private Label AngleReadout;
+        private Button ApplyAngleButton;
+        private NumericUpDown SnapBox;
+        private readonly SwipeAngle Swipe = new SwipeAngle();
+        private bool ShiftWasDown;
+
+        /// <summary>
+        /// The Angle page: a swipe detector that suggests a rotation, plus the angle snapping setting,
+        /// which was only reachable in settings.json before.
+        /// </summary>
+        private void BuildAnglePage()
+        {
+            var uiFont = new Font("Segoe UI", 9.75f);
+
+            AnglePage = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(12) };
+
+            var instructions = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 44,
+                Font = uiFont,
+                Text = "Hold Shift and swipe your mouse left and right in what feels like a straight horizontal line. " +
+                       "Let go of Shift, then click Apply correction. Pressing Shift again starts a new measurement."
+            };
+
+            AngleCanvas = new PictureBox { Dock = DockStyle.Fill };
+            AngleCanvas.Paint += DrawAngleCanvas;
+
+            var side = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                Width = 250,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                Padding = new Padding(12, 0, 0, 0)
+            };
+
+            AngleReadout = new Label { AutoSize = true, Font = uiFont, Margin = new Padding(0, 0, 0, 10) };
+            ApplyAngleButton = new Button { Text = "Apply correction", Size = new Size(200, 32), Font = uiFont };
+            ApplyAngleButton.Click += (s, e) =>
+            {
+                var rotation = Swipe.CorrectedRotation(AccelGUI.Settings.ActiveProfile.rotation);
+                AccelGUI.ApplyOptions.Rotation.Field.SetToEntered(rotation);
+                AccelGUI.UpdateActiveSettingsFromFields();
+                Swipe.Reset();
+                UpdateAngleReadout();
+            };
+
+            var snapLabel = new Label
+            {
+                AutoSize = true,
+                Font = uiFont,
+                Margin = new Padding(0, 24, 0, 4),
+                Text = "Angle snapping (0 to 45 degrees)\nMoves within this angle of straight\nhorizontal or vertical are made straight."
+            };
+            SnapBox = new NumericUpDown { Minimum = 0, Maximum = 45, DecimalPlaces = 1, Increment = 0.5m, Width = 90, Font = uiFont };
+            var snapButton = new Button { Text = "Set snapping", Size = new Size(200, 32), Font = uiFont };
+            snapButton.Click += (s, e) =>
+            {
+                var snap = (double)SnapBox.Value;
+                AccelGUI.ApplyProfiles(profiles => profiles[0].snap = snap);
+            };
+
+            side.Controls.AddRange(new Control[] { AngleReadout, ApplyAngleButton, snapLabel, SnapBox, snapButton });
+            AnglePage.Controls.AddRange(new Control[] { AngleCanvas, side, instructions });
+            Theme.ApplyTheme(AnglePage.Controls);
+
+            AccelGUI.MouseWatcher.RelativeMove += OnAngleMove;
+        }
+
+        private void OnAngleMove(double x, double y)
+        {
+            if (!AnglePage.Visible) return;
+
+            if ((ModifierKeys & Keys.Shift) == 0)
+            {
+                ShiftWasDown = false;
+                return;
+            }
+
+            if (!ShiftWasDown)
+            {
+                Swipe.Reset();
+                ShiftWasDown = true;
+            }
+
+            // Undo the vertical sensitivity multiplier, which would otherwise exaggerate or flatten the tilt.
+            var yxRatio = AccelGUI.Settings.ActiveProfile.yxOutputDPIRatio;
+            Swipe.Add(x, yxRatio > 0 ? y / yxRatio : y);
+
+            AngleCanvas.Invalidate();
+            UpdateAngleReadout();
+        }
+
+        private void UpdateAngleReadout()
+        {
+            var current = AccelGUI.Settings.ActiveProfile.rotation;
+            ApplyAngleButton.Enabled = Swipe.HasReading;
+
+            var tilt = Swipe.HasReading
+                ? $"{Math.Abs(Swipe.Degrees):0.#}° {(Swipe.Degrees > 0 ? "down" : "up")} to the right"
+                : "swipe to measure";
+            var next = Swipe.HasReading ? $"{Swipe.CorrectedRotation(current):0.#}°" : "-";
+
+            AngleReadout.Text = $"Current rotation: {current:0.#}°\nDetected tilt: {tilt}\nNew rotation: {next}";
+        }
+
+        private void DrawAngleCanvas(object sender, PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var scheme = Theme.CurrentScheme;
+            var size = AngleCanvas.ClientSize;
+            var center = new PointF(size.Width / 2f, size.Height / 2f);
+
+            g.Clear(scheme.ChartBackground);
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+            using (var grid = new Pen(ColorScheme.Mix(scheme.ChartBackground, scheme.ChartForeground, 0.10f)))
+            {
+                for (int x = 0; x < size.Width; x += 40) g.DrawLine(grid, x, 0, x, size.Height);
+                for (int y = 0; y < size.Height; y += 40) g.DrawLine(grid, 0, y, size.Width, y);
+            }
+
+            using (var level = new Pen(ColorScheme.Mix(scheme.ChartBackground, scheme.ChartForeground, 0.35f), 1.5f))
+            {
+                g.DrawLine(level, 0, center.Y, size.Width, center.Y);
+            }
+
+            if (!Swipe.HasReading) return;
+
+            // Draw the swipe as the screen saw it: clockwise degrees with y pointing down.
+            var radians = Swipe.Degrees * Math.PI / 180;
+            var reach = (float)Math.Sqrt(size.Width * size.Width + size.Height * size.Height);
+            var dx = (float)Math.Cos(radians) * reach;
+            var dy = (float)Math.Sin(radians) * reach;
+
+            using (var swipe = new Pen(scheme.Primary, 2.5f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+            {
+                g.DrawLine(swipe, center.X - dx, center.Y - dy, center.X + dx, center.Y + dy);
+                g.DrawEllipse(swipe, center.X - 10, center.Y - 10, 20, 20);
+            }
         }
 
         /// <summary>Updates the header, profile rail and chart tabs from the current profile and theme.</summary>
@@ -379,7 +533,7 @@ namespace grapher
             var names = AccelGUI.Settings.UserConfig.profiles.Select(p => p.name).ToList();
 
             // Colored here rather than by Theme.ApplyTheme: a second pass would restyle the moved buttons as labels.
-            foreach (var panel in new Control[] { Header, HeaderButtons, ProfileRail, ChartTabs })
+            foreach (var panel in new Control[] { Header, HeaderButtons, ProfileRail, ChartTabs, AnglePage })
             {
                 panel.BackColor = scheme.Surface;
             }
@@ -388,6 +542,12 @@ namespace grapher
             HeaderTitle.ForeColor = scheme.OnBackground;
             HeaderSubtitle.Text = $"{accelTypeDropX.Text} curve";
             HeaderSubtitle.ForeColor = ColorScheme.Mix(scheme.OnBackground, scheme.Surface, 0.35);
+
+            SnapBox.Value = (decimal)Math.Max(0, Math.Min(45, AccelGUI.Settings.ActiveProfile.snap));
+            SnapBox.BackColor = scheme.Field;
+            SnapBox.ForeColor = scheme.OnField;
+            UpdateAngleReadout();
+            AngleCanvas.Invalidate();
 
             ProfileRail.SuspendLayout();
             ProfileRail.Controls.Clear();
