@@ -119,6 +119,7 @@ namespace grapher
             SelectChart(0);
             SelectPage(CurveIndex);
             AdaptToWidth();
+            RefreshShell();
         }
 
         private FlatButton IconButton(string glyph, string tip, Action click)

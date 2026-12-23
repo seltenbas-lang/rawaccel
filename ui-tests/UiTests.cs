@@ -154,6 +154,11 @@ static class UiTests
         app = new RawAcceleration();
         app.Show();
         Wait(300);
+        // Checked before anything else can refresh the window.
+        var rail = Get<ProfileList>("ProfileRail");
+        Same(string.Join(",", Gui.Library.Rows().Where(r => !r.IsHeader).Select(r => r.Profile.Name)),
+            string.Join(",", rail.Items.Cast<ProfileRow>().Where(r => !r.IsHeader).Select(r => r.Profile.Name)), "profiles are listed at startup");
+        Same(Theme.CurrentScheme.Surface, rail.BackColor, "the profile list has the theme's color at startup");
     }
 
     private static DriverConfig Saved()
