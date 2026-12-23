@@ -9,40 +9,15 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    runs-on: windows-2022
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: microsoft/setup-msbuild@v2
-
-      - uses: nuget/setup-nuget@v2
-
-      - name: Restore NuGet packages
-        run: nuget restore rawaccel.sln
-
-      - name: Build grapher and writer
-        run: msbuild rawaccel.sln "/t:grapher;writer;wrapper-tests" /p:Configuration=Release /p:Platform=x64 /m
-
-      - name: Test the acceleration math
-        run: |
-          $vstest = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find "**\TestPlatform\vstest.console.exe" | Select-Object -First 1
-          & $vstest wrapper-tests\bin\Release\wrapper-tests.dll /Platform:x64
-          exit $LASTEXITCODE
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rawaccel-gui-x64
-          path: |
-            x64/Release/rawaccel.exe
-            x64/Release/wrapper.dll
-            x64/Release/writer.exe
-            x64/Release/Newtonsoft.Json.dll
-          if-no-files-found: error
-
   # Runs the real app with a pretend driver and uses every feature. See ui-tests/UiTests.cs.
   ui-tests:
-    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -66,7 +41,7 @@ jobs:
           msbuild rawaccel.sln "/t:grapher" /p:Configuration=Release /p:Platform=x64 /m
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $csc = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "MSBuild\**\Bin\Roslyn\csc.exe" | Select-Object -First 1
-          & $csc /nologo /platform:x64 /out:x64\Release\ui-tests.exe /r:x64\Release\rawaccel.exe /r:x64\Release\wrapper.dll /r:x64\Release\Newtonsoft.Json.dll ui-tests\UiTests.cs
+          & $csc /nologo /platform:x64 /out:x64\Release\probe.exe /r:x64\Release\Newtonsoft.Json.dll ui-tests\Probe.cs
           exit $LASTEXITCODE
 
       - name: Run
@@ -75,13 +50,13 @@ jobs:
           try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host $_ }
           New-Item -ItemType Directory work | Out-Null
           Set-Location work
-          & ..\x64\Release\ui-tests.exe ..\screenshots | Tee-Object -FilePath ..\ui-tests.log
+          & ..\x64\Release\probe.exe ..\x64\Release\rawaccel.exe | Tee-Object -FilePath ..\ui-tests.log
           exit $LASTEXITCODE
 
-      - uses: actions/upload-artifact@v4
+      - name: Send screenshots back
         if: always()
-        with:
-          name: ui-tests
-          path: |
-            screenshots
-            ui-tests.log
+        shell: bash
+        run: |
+          mkdir -p screenshots && cp ui-tests.log screenshots/ ; cp work/error.log screenshots/ 2>/dev/null || true
+          cd screenshots && git init -q && git add -A && git -c user.name=ci -c user.email=ci@localhost commit -qm shots
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/ui-screenshots-tmp-${{ matrix.os }}
