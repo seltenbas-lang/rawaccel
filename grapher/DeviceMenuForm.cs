@@ -1,5 +1,8 @@
 ﻿using grapher.Models.Devices;
 using grapher.Models.Serialized;
+using grapher.Controls;
+using grapher.Models.Theming;
+using grapher.Models.Theming.Controls;
 using System;
 using System.Drawing;
 using System.Windows.Forms;
@@ -39,6 +42,7 @@ namespace grapher
             DpiLabel = MakeConfigLabel("DPI:");
             RateLabel = MakeConfigLabel("Polling rate:");
             DisableLabel = MakeConfigLabel("Disable:");
+            ProfileLabel = MakeConfigLabel("Profile:");
             OverrideLabel = MakeConfigLabel("Override defaults:");
 
             var maxLabel = OverrideLabel;
@@ -62,6 +66,7 @@ namespace grapher
             DefaultDisableCheck = new CheckBox
             {
                 Text = "Disable by default",
+                MinimumSize = new Size(200, 24),
                 AutoSize = true,
                 Checked = defaultConfig.disable,
             };
@@ -156,6 +161,16 @@ namespace grapher
             tablePanel.Controls.Add(OverrideCheck, 2, 2);
             tablePanel.Controls.Add(DisableLabel, 1, 3);
             tablePanel.Controls.Add(DisableCheck, 2, 3);
+            ProfileSelect = new ThemeableComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+            };
+            ProfileSelect.Items.Add(UseActiveProfile);
+            foreach (var profile in Manager.UserConfig.profiles) ProfileSelect.Items.Add(profile.name);
+
+            tablePanel.Controls.Add(ProfileLabel, 1, 4);
+            tablePanel.Controls.Add(ProfileSelect, 2, 4);
             tablePanel.Controls.Add(DpiLabel, 1, 5);
             tablePanel.Controls.Add(DpiInput, 2, 5);
             tablePanel.Controls.Add(RateLabel, 1, 6);
@@ -197,7 +212,7 @@ namespace grapher
 
 
             Name = "DeviceMenuForm";
-            Text = "Devices";
+            Text = "Mouse settings";
             MaximizeBox = false;
             MinimizeBox = false;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -217,6 +232,8 @@ namespace grapher
         #region Fields
 
         public DeviceConfig defaultConfig;
+
+        private const string UseActiveProfile = "Profile in use";
 
         #endregion Fields
 
@@ -251,6 +268,9 @@ namespace grapher
         private Label DisableLabel { get; }
         private CheckBox DisableCheck { get; }
 
+        private Label ProfileLabel { get; }
+        private ComboBox ProfileSelect { get; }
+
         private Label DpiLabel { get; }
         private NumericUpDown DpiInput { get; }
 
@@ -282,7 +302,7 @@ namespace grapher
                         Manager.UserConfig.defaultDeviceConfig,
                     newProfile = found ?
                         settings.profile :
-                        Manager.UserConfig.profiles[0].name
+                        ""
                 };
             }
 
@@ -299,6 +319,8 @@ namespace grapher
             OverrideCheck.Visible = visible;
             DisableLabel.Visible = visible;
             DisableCheck.Visible = visible;
+            ProfileLabel.Visible = visible;
+            ProfileSelect.Visible = visible;
             DpiInput.Visible = visible;
             DpiLabel.Visible = visible;
             RateInput.Visible = visible;
@@ -307,12 +329,13 @@ namespace grapher
 
         private void SetEnabled(bool enable)
         {
-            DisableLabel.Enabled = enable;
+            // Windows draws disabled labels too dark to read on dark themes, so they are only dimmed.
+            var color = enable ? Theme.CurrentScheme.OnBackground : Ui.Muted;
+            foreach (var label in new[] { DisableLabel, ProfileLabel, DpiLabel, RateLabel }) label.ForeColor = color;
             DisableCheck.Enabled = enable;
+            ProfileSelect.Enabled = enable;
             DpiInput.Enabled = enable;
-            DpiLabel.Enabled = enable;
             RateInput.Enabled = enable;
-            RateLabel.Enabled = enable;
         }
 
         private void SetInputsFromNewSelection()
@@ -328,6 +351,7 @@ namespace grapher
             var item = Selected;
             bool oride = item.overrideDefaultConfig;
             DisableCheck.Checked = oride ? item.newConfig.disable : defaultConfig.disable;
+            ProfileSelect.SelectedItem = oride && ProfileSelect.Items.Contains(item.newProfile ?? "") ? item.newProfile : UseActiveProfile;
             DpiInput.Value = oride ? item.newConfig.dpi : defaultConfig.dpi;
             RateInput.Value = oride ? item.newConfig.pollingRate : defaultConfig.pollingRate;
         }
@@ -338,6 +362,8 @@ namespace grapher
             bool oride = OverrideCheck.Checked;
             item.overrideDefaultConfig = oride;
             item.newConfig.disable = oride ? DisableCheck.Checked : defaultConfig.disable;
+            // The first entry stands for whichever profile is in use, stored as an empty name.
+            item.newProfile = oride && ProfileSelect.SelectedIndex > 0 ? (string)ProfileSelect.SelectedItem : "";
             item.newConfig.dpi = oride ? (int)DpiInput.Value : defaultConfig.dpi;
             item.newConfig.pollingRate = oride ? (int)RateInput.Value : defaultConfig.pollingRate;
         }

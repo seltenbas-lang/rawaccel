@@ -128,10 +128,10 @@ namespace grapher
             chart.Series[1].Points.Clear();
             chart.Series[1].Points.AddXY(0, 0);
             
-            area.AxisX.TitleFont = new System.Drawing.Font(area.AxisX.TitleFont.Name, Constants.ChartAxisFontSize, System.Drawing.FontStyle.Bold);
+            area.AxisX.TitleFont = Controls.Ui.Small;
             area.AxisY.TitleFont = area.AxisX.TitleFont;
 
-            title.Font = new System.Drawing.Font(title.Font.Name, Constants.ChartTitleFontSize, System.Drawing.FontStyle.Italic | System.Drawing.FontStyle.Bold);
+            title.Font = Controls.Ui.Strong;
             
             chart.Series[0].BorderWidth = Constants.ChartSeriesLineWidth;
             chart.Series[0].MarkerSize = Constants.ChartSeriesLineWidth * 2;
@@ -142,6 +142,10 @@ namespace grapher
             {
                 chart.Series[i].MarkerSize = Constants.DotMarkerSize;
             }
+
+            area.AxisX.LabelStyle.Font = Controls.Ui.Small;
+            area.AxisY.LabelStyle.Font = Controls.Ui.Small;
+            legend.Font = Controls.Ui.Small;
 
             area.AxisX.MinorGrid.Enabled = true;
             area.AxisX.MinorGrid.LineDashStyle = ChartDashStyle.Dot;
@@ -305,6 +309,8 @@ namespace grapher
                 ChartY.Hide();
                 Combined = true;
                 ChartX.Titles[0].Text = Title;
+                // The tab above the chart already names it.
+                ChartX.Titles[0].Visible = false;
             }
         }
 
@@ -317,6 +323,7 @@ namespace grapher
                     ChartY.Show();
                 }
 
+                ChartX.Titles[0].Visible = true;
                 ChartX.Titles[0].Text = SetComponentTitle(Constants.XComponent);
                 ChartY.Titles[0].Text = SetComponentTitle(Constants.YComponent);
 

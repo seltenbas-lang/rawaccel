@@ -138,7 +138,7 @@ namespace grapher
             this.DirectionalityY = new System.Windows.Forms.Label();
             this.DirectionalityX = new System.Windows.Forms.Label();
             this.DirectionalityLabel = new System.Windows.Forms.Button();
-            this.toggleButton = new System.Windows.Forms.Button();
+            this.toggleButton = new grapher.Controls.FlatButton();
             this.scaleLabelY = new System.Windows.Forms.Label();
             this.ScaleActiveYLabel = new System.Windows.Forms.Label();
             this.ScaleActiveXLabel = new System.Windows.Forms.Label();
@@ -184,7 +184,7 @@ namespace grapher
             this.MouseLabel = new System.Windows.Forms.Label();
             this.LockXYLabel = new System.Windows.Forms.Label();
             this.sensXYLock = new System.Windows.Forms.CheckBox();
-            this.writeButton = new System.Windows.Forms.Button();
+            this.writeButton = new grapher.Controls.FlatButton();
             this.inputJumpLabelX = new System.Windows.Forms.Label();
             this.outputJumpLabelX = new System.Windows.Forms.Label();
             this.inputOffsetLabelX = new System.Windows.Forms.Label();

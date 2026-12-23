@@ -33,3 +33,49 @@ jobs:
             x64/Release/writer.exe
             x64/Release/Newtonsoft.Json.dll
           if-no-files-found: error
+
+  # Runs the real app with a pretend driver and uses every feature. See ui-tests/UiTests.cs.
+  ui-tests:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: nuget/setup-nuget@v2
+
+      - name: Swap in the pretend driver
+        shell: python
+        run: |
+          path = "common/rawaccel-io.hpp"
+          text = open(path, encoding="utf-8-sig").read()
+          start = text.index("    inline void io_control(")
+          end = text.index("    inline std::unique_ptr<std::byte[]> read()")
+          fake = open("ui-tests/fake-driver.hpp", encoding="utf-8").read()
+          open(path, "w", encoding="utf-8").write(text[:start] + fake + text[end:])
+
+      - name: Build
+        run: |
+          nuget restore rawaccel.sln
+          msbuild rawaccel.sln "/t:grapher" /p:Configuration=Release /p:Platform=x64 /m
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $csc = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "MSBuild\**\Bin\Roslyn\csc.exe" | Select-Object -First 1
+          & $csc /nologo /platform:x64 /out:x64\Release\ui-tests.exe /r:x64\Release\rawaccel.exe /r:x64\Release\wrapper.dll /r:x64\Release\Newtonsoft.Json.dll ui-tests\UiTests.cs
+          exit $LASTEXITCODE
+
+      - name: Run
+        timeout-minutes: 8
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host $_ }
+          New-Item -ItemType Directory work | Out-Null
+          Set-Location work
+          & ..\x64\Release\ui-tests.exe ..\screenshots | Tee-Object -FilePath ..\ui-tests.log
+          exit $LASTEXITCODE
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-tests
+          path: |
+            screenshots
+            ui-tests.log

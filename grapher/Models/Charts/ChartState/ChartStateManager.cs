@@ -69,6 +69,7 @@ namespace grapher.Models.Charts.ChartState
 
                 chartState.ChartContainer.ColumnCount = Constants.CombinedChartColumnCount;
                 chartState.ChartContainer.ColumnStyles[0].Width = Constants.CombinedChartColumnWidth;
+                chartState.ChartContainer.ColumnStyles[1].Width = 0;
             }
             else
             {

@@ -2,9 +2,11 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using System.Windows.Forms.DataVisualization.Charting;
+using grapher.Controls;
 using grapher.Models.Theming.Controls;
 using Cursor = System.Windows.Forms.Cursor;
 
@@ -25,6 +27,8 @@ namespace grapher.Models.Theming
                 _currentScheme = value;
             }
         }
+
+        private static readonly ConditionalWeakTable<Button, object> StyledButtons = new ConditionalWeakTable<Button, object>();
 
         private static ColorScheme _previousScheme = null;
         private static ColorScheme _currentScheme;
@@ -62,6 +66,9 @@ namespace grapher.Models.Theming
             }
         }
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam);
+
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
@@ -90,10 +97,19 @@ namespace grapher.Models.Theming
             }
             catch (DllNotFoundException)
             {
+                return;
             }
             catch (EntryPointNotFoundException)
             {
+                return;
             }
+
+            // Windows 10 only repaints an open window's title bar when the window gains or loses focus.
+            if (!form.Visible) return;
+            const int WM_NCACTIVATE = 0x86;
+            var active = Form.ActiveForm == form;
+            SendMessage(form.Handle, WM_NCACTIVATE, (IntPtr)(active ? 0 : 1), IntPtr.Zero);
+            SendMessage(form.Handle, WM_NCACTIVATE, (IntPtr)(active ? 1 : 0), IntPtr.Zero);
         }
 
         private static void Form_HandleCreated(object sender, EventArgs e)
@@ -125,6 +141,13 @@ namespace grapher.Models.Theming
             {
                 switch (control)
                 {
+                    // These read the theme every time they paint.
+                    case FlatButton _:
+                    case Toggle _:
+                    case ProfileList _:
+                    case ThemedList _:
+                        control.Invalidate();
+                        continue;
                     case Chart chart:
                     {
                         SetChartColors(chart);
@@ -164,14 +187,18 @@ namespace grapher.Models.Theming
                     }
                     case Button button:
                     {
-                        if (button.FlatStyle == FlatStyle.Flat)
+                        if (button.FlatStyle == FlatStyle.Flat && !StyledButtons.TryGetValue(button, out var _))
                         {
                             // Handle this button like a Label instead.
                             control.ForeColor = CurrentScheme.OnBackground;
                             control.BackColor = CurrentScheme.Surface;
+                            button.FlatAppearance.MouseOverBackColor = Ui.Hover;
+                            button.FlatAppearance.MouseDownBackColor = Ui.Selected;
                             break;
                         }
 
+                        // Styling makes a button flat, so remember which ones didn't start out that way.
+                        StyledButtons.GetValue(button, _ => new object());
                         button.FlatStyle = FlatStyle.Flat;
                         button.FlatAppearance.BorderColor = CurrentScheme.ButtonBorder;
                         button.ForeColor = CurrentScheme.OnControl;
@@ -209,6 +236,24 @@ namespace grapher.Models.Theming
                         textBox.ForeColor = CurrentScheme.OnField;
                         textBox.BorderStyle = BorderStyle.Fixed3D;
                         textBox.BorderColor = CurrentScheme.ControlBorder;
+                        break;
+                    }
+                    case ListBox list:
+                    {
+                        list.BackColor = CurrentScheme.Field;
+                        list.ForeColor = CurrentScheme.OnField;
+                        list.BorderStyle = BorderStyle.FixedSingle;
+                        break;
+                    }
+                    case NumericUpDown number:
+                    {
+                        Ui.StyleNumber(number);
+                        continue;
+                    }
+                    case TextBox textBox when textBox.ReadOnly:
+                    {
+                        control.BackColor = CurrentScheme.Surface;
+                        control.ForeColor = CurrentScheme.OnBackground;
                         break;
                     }
                     case ComboBox _:
@@ -291,58 +336,12 @@ namespace grapher.Models.Theming
                 return;
             }
 
-            if (!CurrentScheme.UseAccentGradientsForButtons) return;
+            var hovered = button.ClientRectangle.Contains(button.PointToClient(Cursor.Position));
+            var pressed = hovered && (Control.MouseButtons & MouseButtons.Left) != 0;
 
-            DrawGradientButton(e, button);
-        }
-
-        private static void DrawGradientButton(PaintEventArgs e, Button button)
-        {
-            var g = e.Graphics;
-            var rect = new Rectangle(0, 0, button.Width - 1, button.Height - 1);
-
-            g.Clear(button.Parent?.BackColor ?? CurrentScheme.Background);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-
-            using (var pill = RoundedRect(rect, rect.Height / 2))
-            {
-                using (var brush = GetGradientBrush(rect, CurrentScheme.Secondary, CurrentScheme.ButtonFace))
-                {
-                    g.FillPath(brush, pill);
-                }
-
-                var mousePos = button.PointToClient(Cursor.Position);
-                if (button.ClientRectangle.Contains(mousePos))
-                {
-                    var pressed = (Control.MouseButtons & MouseButtons.Left) != 0;
-                    using (var brush = new SolidBrush(pressed ? Color.FromArgb(63, 0, 0, 0) : Color.FromArgb(48, 255, 255, 255)))
-                    {
-                        g.FillPath(brush, pill);
-                    }
-                }
-
-                using (var pen = new Pen(CurrentScheme.ButtonBorder))
-                {
-                    g.DrawPath(pen, pill);
-                }
-            }
-
-            // Text color is picked against the middle of the gradient, not the theme's text color.
-            var middle = ColorScheme.Mix(CurrentScheme.Secondary, CurrentScheme.ButtonFace, 0.5);
-            TextRenderer.DrawText(g, button.Text, button.Font, button.ClientRectangle,
-                ColorScheme.ReadableTextOn(middle), TextFormatFlags);
-        }
-
-        private static GraphicsPath RoundedRect(Rectangle r, int radius)
-        {
-            var d = Math.Max(1, Math.Min(radius * 2, Math.Min(r.Width, r.Height)));
-            var path = new GraphicsPath();
-            path.AddArc(r.Left, r.Top, d, d, 180, 90);
-            path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
-            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-            return path;
+            e.Graphics.Clear(button.Parent?.BackColor ?? CurrentScheme.Background);
+            Ui.FillRounded(e.Graphics, button.ClientRectangle, 6, pressed ? Ui.Selected : hovered ? Ui.Hover : CurrentScheme.Surface, Ui.Border);
+            TextRenderer.DrawText(e.Graphics, button.Text, button.Font, button.ClientRectangle, CurrentScheme.OnBackground, TextFormatFlags);
         }
 
         private static void CheckBox_Paint(object sender, PaintEventArgs e)

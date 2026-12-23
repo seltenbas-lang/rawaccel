@@ -58,7 +58,9 @@ namespace grapher.Models.Serialized
         {
             try
             {
-                return JsonConvert.DeserializeObject<ProfileRules>(File.ReadAllText(FileName)) ?? new ProfileRules();
+                var rules = JsonConvert.DeserializeObject<ProfileRules>(File.ReadAllText(FileName)) ?? new ProfileRules();
+                rules.Rules = (rules.Rules ?? new List<ProfileRule>()).Where(r => r != null).ToList();
+                return rules;
             }
             catch (Exception ex) when (ex is JsonException || ex is FileNotFoundException)
             {
@@ -66,7 +68,7 @@ namespace grapher.Models.Serialized
             }
         }
 
-        public void Save() => File.WriteAllText(FileName, JsonConvert.SerializeObject(this, Formatting.Indented));
+        public void Save() => SafeFile.Write(FileName, JsonConvert.SerializeObject(this, Formatting.Indented));
     }
 
     public class HistoryEntry
@@ -104,7 +106,7 @@ namespace grapher.Models.Serialized
                 entries.Insert(0, new HistoryEntry { Time = DateTime.Now, Profile = profile, Settings = settingsJson });
                 if (entries.Count > MaxEntries) entries.RemoveRange(MaxEntries, entries.Count - MaxEntries);
 
-                File.WriteAllText(FileName, JsonConvert.SerializeObject(entries, Formatting.Indented));
+                SafeFile.Write(FileName, JsonConvert.SerializeObject(entries, Formatting.Indented));
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
             {

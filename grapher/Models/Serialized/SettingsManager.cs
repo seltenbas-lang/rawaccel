@@ -153,7 +153,7 @@ namespace grapher.Models.Serialized
         public void ResetDriver()
         {
             ActiveConfig = DriverConfig.GetDefault();
-            new Thread(() => DriverConfig.Deactivate()).Start();
+            WriteToDriver(DriverConfig.Deactivate);
         }
 
         public void UpdateFieldsFromGUISettings()
@@ -165,49 +165,100 @@ namespace grapher.Models.Serialized
             AutoWriteMenuItem.Checked = GuiSettings.AutoWriteToDriverOnStartup;
         }
 
-        public bool TryActivate(Profile settings, out string errors)
-        {
-            var old = UserProfile;
-            UserProfile = settings;
-            bool success = TryActivate(UserConfig, out errors);
-            if (!success)
-            {
-                UserProfile = old;
-            }
-            return success;
-        }
-
-        public bool TryActivate(DriverConfig settings, out string errors)
+        /// <summary>Validates and saves settings, and sends them to the driver unless told not to.</summary>
+        private bool TryActivate(DriverConfig settings, bool activate, out string errors)
         {
             errors = settings.Errors();
+            if (errors != null) return false;
 
-            if (errors == null)
+            // Save first: if the disk refuses, nothing has changed yet.
+            var json = settings.ToJSON();
+            SafeFile.Write(Constants.DefaultSettingsFileName, json);
+            SettingsHistory.Record(json, settings.profiles[0].name);
+
+            GuiSettings = MakeGUISettingsFromFields();
+            GuiSettings.Save();
+
+            UserConfig = settings;
+            if (activate)
             {
-                GuiSettings = MakeGUISettingsFromFields();
-                GuiSettings.Save();
-
-                UserConfig = settings;
                 ActiveConfig = settings;
-                File.WriteAllText(Constants.DefaultSettingsFileName, settings.ToJSON());
-                SettingsHistory.Record(settings.ToJSON(), settings.profiles[0].name);
-
-                new Thread(() => ActiveConfig.Activate()).Start();
+                WriteToDriver(settings.Activate);
             }
 
-            return errors == null;
+            return true;
         }
 
         /// <summary>
-        /// Edits the list of profiles (the first one is in use) and applies the result after the usual checks.
+        /// Edits a separate copy of the settings and saves the result after the usual checks, so a change that fails
+        /// leaves the current settings alone.
         /// </summary>
-        public bool TryActivateProfiles(Action<List<Profile>> edit, out string errors)
+        public bool TryEdit(Action<DriverConfig> edit, bool activate, out string errors)
         {
-            // A JSON round trip gives a separate copy; Convert then rebuilds the per-profile accel data and validates.
-            var copy = DriverConfig.Convert(UserConfig.ToJSON()).Item1;
-            edit(copy.profiles);
+            var (copy, copyErrors) = DriverConfig.Convert(UserConfig.ToJSON());
+            if (copy == null)
+            {
+                errors = copyErrors;
+                return false;
+            }
+
+            edit(copy);
+            // Convert again to check the result and rebuild the data the driver needs for each profile.
             var (cfg, err) = DriverConfig.Convert(copy.ToJSON());
             errors = err;
-            return cfg != null && TryActivate(cfg, out errors);
+            return cfg != null && TryActivate(cfg, activate, out errors);
+        }
+
+        public bool TryReplace(string json, bool activate, out string errors)
+        {
+            var (cfg, err) = DriverConfig.Convert(json);
+            errors = err;
+            return cfg != null && TryActivate(cfg, activate, out errors);
+        }
+
+        /// <summary>Raised on a background thread when the driver refuses a change.</summary>
+        public event Action<string> DriverFailed;
+
+        /// <summary>What went wrong while loading settings.json, or null.</summary>
+        public string LoadProblem { get; private set; }
+
+        private readonly object driverLock = new object();
+        private Action nextDriverWrite;
+        private bool writingToDriver;
+
+        /// <summary>
+        /// Runs driver writes one at a time in the background. The driver holds each write for a second, so when several
+        /// arrive meanwhile only the newest is sent.
+        /// </summary>
+        private void WriteToDriver(Action write)
+        {
+            lock (driverLock)
+            {
+                nextDriverWrite = write;
+                if (writingToDriver) return;
+                writingToDriver = true;
+            }
+
+            new Thread(() =>
+            {
+                while (true)
+                {
+                    Action next;
+                    lock (driverLock)
+                    {
+                        next = nextDriverWrite;
+                        nextDriverWrite = null;
+                        if (next == null)
+                        {
+                            writingToDriver = false;
+                            return;
+                        }
+                    }
+
+                    try { next(); }
+                    catch (Exception e) { DriverFailed?.Invoke(e.Message); }
+                }
+            }).Start();
         }
 
         public void SetHiddenOptions(Profile settings)
@@ -222,6 +273,12 @@ namespace grapher.Models.Serialized
             settings.inputSpeedArgs.inputSmoothHalflife = UserProfile.inputSpeedArgs.inputSmoothHalflife;
             settings.inputSpeedArgs.scaleSmoothHalflife = UserProfile.inputSpeedArgs.scaleSmoothHalflife;
             settings.inputSpeedArgs.outputSmoothHalflife = UserProfile.inputSpeedArgs.outputSmoothHalflife;
+        }
+
+        public void SaveGuiSettings()
+        {
+            GuiSettings = MakeGUISettingsFromFields();
+            GuiSettings.Save();
         }
 
         public GUISettings MakeGUISettingsFromFields()
@@ -270,34 +327,21 @@ namespace grapher.Models.Serialized
             }
         }
 
-        public void Submit(DeviceConfig newDefaultConfig, DeviceDialogItem[] items)
+        public static void Submit(DriverConfig target, DeviceConfig newDefaultConfig, DeviceDialogItem[] items)
         {
-            UserConfig.defaultDeviceConfig = newDefaultConfig;
+            target.defaultDeviceConfig = newDefaultConfig;
             foreach (var item in items)
             {
-                if (item.overrideDefaultConfig)
+                target.devices.RemoveAll(d => d.id == item.device.id);
+                if (!item.overrideDefaultConfig) continue;
+
+                target.devices.Add(new DeviceSettings
                 {
-                    if (item.oldSettings is null)
-                    {
-                        UserConfig.devices.Add(
-                            new DeviceSettings
-                            {
-                                name = item.device.name,
-                                profile = item.newProfile,
-                                id = item.device.id,
-                                config = item.newConfig
-                            });
-                    }
-                    else
-                    {
-                        item.oldSettings.config = item.newConfig;
-                        item.oldSettings.profile = item.newProfile;
-                    }
-                }
-                else if (!(item.oldSettings is null))
-                {
-                    UserConfig.devices.Remove(item.oldSettings);
-                }
+                    name = item.oldSettings?.name ?? item.device.name,
+                    profile = item.newProfile,
+                    id = item.device.id,
+                    config = item.newConfig
+                });
             }
         }
 
@@ -322,12 +366,14 @@ namespace grapher.Models.Serialized
                 try
                 {
                     var (cfg, err) = DriverConfig.Convert(File.ReadAllText(path));
+                    if (cfg != null) cfg = WithUniqueNames(cfg);
+                    LoadProblem = err;
 
                     if (err == null)
                     {
                         if (GuiSettings.AutoWriteToDriverOnStartup)
                         {
-                            if (!TryActivate(cfg, out string _))
+                            if (!TryActivate(cfg, true, out string _))
                             {
                                 throw new Exception("deserialization succeeded but TryActivate failed");
                             }
@@ -343,12 +389,32 @@ namespace grapher.Models.Serialized
                 catch (JsonException e)
                 {
                     System.Diagnostics.Debug.WriteLine($"bad settings: {e}");
+                    LoadProblem = e.Message;
                 }
             }
 
-            ActiveConfig = DriverConfig.GetActive();
-            File.WriteAllText(path, ActiveConfig.ToJSON());
+            // The file is about to be replaced with what the driver is running, so keep a copy of what was there.
+            SafeFile.Backup(path);
+            ActiveConfig = WithUniqueNames(DriverConfig.GetActive());
+            SafeFile.Write(path, ActiveConfig.ToJSON());
             return ActiveConfig;
+        }
+
+        /// <summary>The app tells profiles apart by name, so files edited by hand get a number on repeated names.</summary>
+        private static DriverConfig WithUniqueNames(DriverConfig cfg)
+        {
+            var taken = new List<string>();
+            var changed = false;
+            foreach (var profile in cfg.profiles)
+            {
+                if (string.IsNullOrWhiteSpace(profile.name) || taken.Contains(profile.name))
+                {
+                    profile.name = ProfileLibrary.UniqueName(profile.name, taken.Concat(cfg.profiles.Select(p => p.name)));
+                    changed = true;
+                }
+                taken.Add(profile.name);
+            }
+            return changed ? DriverConfig.Convert(cfg.ToJSON()).Item1 : cfg;
         }
 
         private string GetSelectedTheme()
@@ -374,17 +440,10 @@ namespace grapher.Models.Serialized
 
                     SelectedTheme = item.Text;
                     var colorScheme = ColorSchemeManager.FromName(item.Text);
-                    var switchedLightAndDark = Theme.CurrentScheme.IsDark != colorScheme.IsDark;
-
                     Theme.CurrentScheme = colorScheme;
                     Theme.Apply(Form);
                     GuiSettings.CurrentColorScheme = colorScheme.Name;
                     GuiSettings.Save();
-
-                    if (!switchedLightAndDark) return;
-
-                    MessageBox.Show(@"If you switched between a light and dark theme, some colors might be off. 
-If this is the case, please restart the app to apply all colors correctly."); 
                 };
             }
         }

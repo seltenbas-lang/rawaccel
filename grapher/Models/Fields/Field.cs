@@ -38,6 +38,7 @@ namespace grapher
             Box = box;
             _data = defaultData;
             DefaultData = defaultData;
+            FactoryData = defaultData;
             MinData = minData;
             MaxData = maxData;
             State = FieldState.Undefined;
@@ -45,6 +46,8 @@ namespace grapher
             FormatString = Constants.DefaultFieldFormatString;
             box.KeyDown += new System.Windows.Forms.KeyEventHandler(KeyDown);
             box.Leave += new System.EventHandler(FocusLeave);
+
+            box.ContextMenuStrip = MakeMenu();
 
             SetToDefault();
         }
@@ -129,6 +132,9 @@ namespace grapher
 
         private double DefaultData { get; set; }
 
+        /// <summary>Raw Accel's own default. DefaultData is the last applied value.</summary>
+        private double FactoryData { get; }
+
         private double MinData { get; }
 
         private double MaxData { get; }
@@ -136,6 +142,43 @@ namespace grapher
         #endregion Properties
 
         #region Methods
+
+        /// <summary>The right-click menu: the usual text commands plus ways back to an earlier value.</summary>
+        private ContextMenuStrip MakeMenu()
+        {
+            var menu = new ContextMenuStrip();
+            var revert = new ToolStripMenuItem("Revert to applied value", null, (s, e) => SetToDefault());
+            var reset = new ToolStripMenuItem("Reset to default", null, (s, e) => Reset());
+            var cut = new ToolStripMenuItem("Cut", null, (s, e) => { SetToTyping(); Box.Cut(); });
+            var paste = new ToolStripMenuItem("Paste", null, (s, e) => { SetToTyping(); Box.SelectAll(); Box.Paste(); });
+            menu.Items.AddRange(new ToolStripItem[]
+            {
+                revert, reset, new ToolStripSeparator(), cut, new ToolStripMenuItem("Copy", null, (s, e) => Box.Copy()), paste
+            });
+
+            menu.Opening += (s, e) =>
+            {
+                if (State == FieldState.Unavailable)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+                revert.Text = $"Revert to applied value ({DefaultText})";
+                revert.Enabled = State != FieldState.Default;
+                reset.Text = $"Reset to default ({DecimalString(FactoryData)})";
+                reset.Enabled = Data != FactoryData || State == FieldState.Typing;
+                cut.Enabled = Box.SelectionLength > 0;
+                Controls.Ui.StyleMenu(menu);
+            };
+            return menu;
+        }
+
+        /// <summary>Puts Raw Accel's default in the field. It takes effect with the next Apply.</summary>
+        public void Reset()
+        {
+            if (FactoryData == DefaultData) SetToDefault();
+            else SetToEntered(FactoryData);
+        }
 
         public void Hide()
         {

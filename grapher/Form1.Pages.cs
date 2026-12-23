@@ -1,6 +1,10 @@
+using grapher.Common;
+using grapher.Controls;
 using grapher.Models.Serialized;
 using grapher.Models.Theming;
 using grapher.Models.Theming.Controls;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -11,89 +15,79 @@ using System.Windows.Forms;
 
 namespace grapher
 {
-    /// <summary>The Rules, History and Options pages, shown in the chart area like the Angle page.</summary>
+    /// <summary>The Rules, History and Preferences pages.</summary>
     public partial class RawAcceleration
     {
-        private static readonly Font PageFont = new Font("Segoe UI", 9.75f);
-
         private Panel RulesPage;
         private Panel HistoryPage;
         private Panel OptionsPage;
-        private ListView RulesList;
-        private ListView HistoryList;
+        private ThemedList RulesList;
+        private ThemedList HistoryList;
         private ComboBox RuleApp;
         private ComboBox RuleProfile;
-        private CheckBox RulesOn;
+        private Toggle RulesOn;
+        private FlatButton AddRuleButton;
+        private FlatButton RemoveRuleButton;
+        private FlatButton RestoreButton;
+        private FlatButton ClearHistoryButton;
         private ComboBox StartupChoice;
         private ComboBox ThemeChoice;
+        private NumericUpDown DpiBox;
+        private NumericUpDown PollRateBox;
         private ToolStripMenuItem ThemeMenuItem;
-        private ProfileRules Rules;
         private List<HistoryEntry> History = new List<HistoryEntry>();
+        private readonly List<(string name, Control control)> PreferenceRows = new List<(string, Control)>();
         private readonly Timer RulesTimer = new Timer { Interval = 2000 };
-
-        private Panel[] Pages => new[] { AnglePage, RulesPage, HistoryPage, OptionsPage };
 
         private void BuildPages()
         {
             BuildRulesPage();
             BuildHistoryPage();
-            BuildOptionsPage();
-
-            foreach (var page in new[] { RulesPage, HistoryPage, OptionsPage })
-            {
-                Theme.ApplyTheme(page.Controls);
-            }
+            BuildPreferencesPage();
         }
 
-        /// <summary>A hidden page filling the chart area: an intro line on top, the body, and a row of controls below.</summary>
-        private static Panel MakePage(string intro, Control body, params Control[] bottomRow)
+        /// <summary>A page with a table and a row of controls above it that wraps in narrow windows.</summary>
+        private static Panel MakePage(Control body, params Control[] tools)
         {
-            var page = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(12) };
-            var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(0, 10, 0, 0) };
-            bar.Controls.AddRange(bottomRow);
+            var page = new Panel { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(20, 4, 20, 20) };
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 0, 12) };
+            bar.Controls.AddRange(tools);
             body.Dock = DockStyle.Fill;
-
-            // The last control added is docked first, so the intro takes the top and the body fills what is left.
-            page.Controls.AddRange(new Control[] { body, bar, new Label { Dock = DockStyle.Top, Height = 44, Font = PageFont, Text = intro } });
+            // The last control added is docked first.
+            page.Controls.AddRange(new[] { body, bar });
             return page;
         }
 
-        private static ListView MakeList(params (string name, int width)[] columns)
+        private static FlatButton MakeButton(string text, EventHandler click, FlatButtonKind kind = FlatButtonKind.Secondary)
         {
-            var list = new ListView
-            {
-                View = View.Details,
-                FullRowSelect = true,
-                MultiSelect = false,
-                HideSelection = false,
-                BorderStyle = BorderStyle.None,
-                Font = PageFont
-            };
-            foreach (var (name, width) in columns) list.Columns.Add(name, width);
-            return list;
-        }
-
-        private static Button MakeButton(string text, EventHandler click)
-        {
-            var button = new Button { Text = text, AutoSize = true, MinimumSize = new Size(110, 32), Font = PageFont };
+            var button = new FlatButton { Text = text, Kind = kind };
+            button.Size = new Size(button.FitWidth + 8, 34);
             button.Click += click;
             return button;
         }
 
+        private static ComboBox MakeCombo(int width, ComboBoxStyle style, string name) =>
+            new ThemeableComboBox { Width = width, Font = Ui.Text, DropDownStyle = style, AccessibleName = name, Margin = new Padding(3, 5, 6, 3) };
+
+        #region Rules
+
         private void BuildRulesPage()
         {
-            Rules = ProfileRules.Load();
-
-            RulesList = MakeList(("App", 240), ("Profile", 220));
-            // Theme.ApplyTheme turns AutoSize off on checkboxes, so they get a fixed size.
-            RulesOn = new CheckBox { Text = "Rules on", Size = new Size(100, 26), Font = PageFont, Checked = Rules.Enabled, Margin = new Padding(0, 4, 12, 0) };
+            RulesList = new ThemedList(("App", 260), ("Profile while it runs", 260))
+            {
+                EmptyText = "No rules yet. Open your game, pick it above, choose a profile and click Add rule.\n\n" +
+                            "Raw Accel has to stay open for rules to work. Minimized is fine."
+            };
+            RulesOn = new Toggle { AccessibleName = "Rules on", Checked = AccelGUI.Rules.Enabled, Margin = new Padding(3, 4, 3, 0) };
             RulesOn.CheckedChanged += (s, e) =>
             {
-                Rules.Enabled = RulesOn.Checked;
-                Rules.Save();
+                AccelGUI.Rules.Enabled = RulesOn.Checked;
+                AccelGUI.SaveRules();
             };
+            var onLabel = new Label { Text = "Rules on", Font = Ui.Text, AutoSize = true, Margin = new Padding(3, 8, 20, 0) };
+            onLabel.Click += (s, e) => RulesOn.Checked = !RulesOn.Checked;
 
-            RuleApp = new ThemeableComboBox { Width = 200, Font = PageFont };
+            RuleApp = MakeCombo(220, ComboBoxStyle.DropDown, "App, such as game.exe");
             RuleApp.DropDown += (s, e) =>
             {
                 var typed = RuleApp.Text;
@@ -101,18 +95,24 @@ namespace grapher
                 RuleApp.Items.AddRange(WindowedAppNames().ToArray<object>());
                 RuleApp.Text = typed;
             };
-            RuleProfile = new ThemeableComboBox { Width = 180, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
+            RuleApp.TextChanged += (s, e) => UpdateRuleButtons();
+            Tips.SetToolTip(RuleApp, "Pick a running app, or type its name, such as game.exe");
+            RuleProfile = MakeCombo(180, ComboBoxStyle.DropDownList, "Profile");
+            AddRuleButton = MakeButton("Add rule", (s, e) => AddRule(), FlatButtonKind.Primary);
+            RemoveRuleButton = MakeButton("Delete rule", (s, e) => RemoveRule());
+            RulesList.SelectedIndexChanged += (s, e) => UpdateRuleButtons();
 
-            RulesPage = MakePage(
-                "Switch to a profile while an app or game is running, and back when it closes. " +
-                "Pick a running app or type its .exe name. Raw Accel must stay open for this (minimized is fine).",
-                RulesList,
-                RulesOn, RuleApp, RuleProfile,
-                MakeButton("Add rule", (s, e) => AddRule()),
-                MakeButton("Remove", (s, e) => RemoveRule()));
+            RulesPage = MakePage(RulesList, RulesOn, onLabel, RuleApp, RuleProfile, AddRuleButton, RemoveRuleButton);
+            UpdateRuleButtons();
 
             RulesTimer.Tick += (s, e) => CheckRules();
             RulesTimer.Start();
+        }
+
+        private void UpdateRuleButtons()
+        {
+            AddRuleButton.Enabled = ProfileRules.Normalize(RuleApp.Text).Length > 0;
+            RemoveRuleButton.Enabled = RulesList.SelectedIndices.Count > 0;
         }
 
         private static List<string> WindowedAppNames()
@@ -140,138 +140,253 @@ namespace grapher
             var app = ProfileRules.Normalize(RuleApp.Text);
             if (app.Length == 0 || RuleProfile.SelectedItem == null) return;
 
-            Rules.Rules.RemoveAll(r => ProfileRules.Normalize(r.Process) == app);
-            Rules.Rules.Add(new ProfileRule { Process = app + ".exe", Profile = (string)RuleProfile.SelectedItem });
-            Rules.Save();
+            if (app.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                Notify("That isn't an app name. Use the file name, such as game.exe.", true);
+                return;
+            }
+
+            var profile = (string)RuleProfile.SelectedItem;
+            var replaced = AccelGUI.Rules.Rules.RemoveAll(r => ProfileRules.Normalize(r.Process) == app) > 0;
+            AccelGUI.Rules.Rules.Add(new ProfileRule { Process = app + ".exe", Profile = profile });
+            AccelGUI.SaveRules();
+            RuleApp.Text = "";
             RefreshRules();
+            Notify(replaced ? $"Updated the rule for {app}.exe" : $"\"{profile}\" will be used while {app}.exe is running");
         }
 
         private void RemoveRule()
         {
             if (RulesList.SelectedIndices.Count == 0) return;
 
-            Rules.Rules.RemoveAt(RulesList.SelectedIndices[0]);
-            Rules.Save();
+            var index = RulesList.SelectedIndices[0];
+            var rule = AccelGUI.Rules.Rules[index];
+            AccelGUI.Rules.Rules.RemoveAt(index);
+            AccelGUI.SaveRules();
             RefreshRules();
+            Notify($"Deleted the rule for {rule.Process}", false, "Undo", () =>
+            {
+                AccelGUI.Rules.Rules.Insert(Math.Min(index, AccelGUI.Rules.Rules.Count), rule);
+                AccelGUI.SaveRules();
+                RefreshRules();
+            });
         }
 
         private void CheckRules()
         {
+            // Wait for unapplied changes to be applied or discarded, and for open questions to be answered.
+            if (AccelGUI.IsDirty || !CanFocus) return;
+
             var running = new HashSet<string>();
-            foreach (var process in Process.GetProcesses())
+            if (AccelGUI.Rules.Enabled && AccelGUI.Rules.Rules.Count > 0)
             {
-                using (process) running.Add(process.ProcessName.ToLowerInvariant());
+                foreach (var process in Process.GetProcesses())
+                {
+                    using (process) running.Add(process.ProcessName.ToLowerInvariant());
+                }
             }
 
-            var profiles = AccelGUI.Settings.UserConfig.profiles.Select(p => p.name).ToList();
-            var next = Rules.Next(running, profiles[0], profiles);
-            if (next != null) AccelGUI.SwitchProfile(next);
+            var next = AccelGUI.Rules.Next(running, AccelGUI.ActiveName, AccelGUI.ProfileNames);
+            if (next != null) AccelGUI.SwitchByRule(next);
         }
 
         private void RefreshRules()
         {
-            var profiles = AccelGUI.Settings.UserConfig.profiles.Select(p => p.name).ToArray();
-            var chosen = RuleProfile.SelectedItem;
+            var profiles = AccelGUI.ProfileNames;
+            var chosen = RuleProfile.SelectedItem as string;
             RuleProfile.Items.Clear();
-            RuleProfile.Items.AddRange(profiles);
-            RuleProfile.SelectedItem = profiles.Contains(chosen) ? chosen : profiles.FirstOrDefault();
+            RuleProfile.Items.AddRange(profiles.OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray<object>());
+            RuleProfile.SelectedItem = profiles.Contains(chosen) ? chosen : profiles[0];
 
             RulesList.Items.Clear();
-            foreach (var rule in Rules.Rules)
+            foreach (var rule in AccelGUI.Rules.Rules)
             {
-                var item = new ListViewItem(new[] { rule.Process, rule.Profile });
-                // A rule whose profile was renamed or deleted does nothing; show it dimmed.
-                if (!profiles.Contains(rule.Profile)) item.ForeColor = SystemColors.GrayText;
-                RulesList.Items.Add(item);
+                var exists = profiles.Contains(rule.Profile);
+                RulesList.Items.Add(new ListViewItem(new[] { rule.Process, exists ? rule.Profile : $"{rule.Profile} (missing, so this rule does nothing)" })
+                {
+                    ForeColor = exists ? Theme.CurrentScheme.OnBackground : Ui.Muted
+                });
             }
+            UpdateRuleButtons();
         }
+
+        #endregion Rules
+
+        #region History
 
         private void BuildHistoryPage()
         {
-            HistoryList = MakeList(("Applied", 180), ("Profile in use", 220), ("Profiles", 80));
-
-            HistoryPage = MakePage(
-                "Each time settings are applied, a copy is kept here (the last " + SettingsHistory.MaxEntries + "). " +
-                "Pick one and click Restore to apply it again.",
-                HistoryList,
-                MakeButton("Restore", (s, e) => RestoreHistory()),
-                MakeButton("Clear history", (s, e) =>
-                {
-                    if (MessageBox.Show("Delete the whole settings history?", "History", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                    SettingsHistory.Clear();
-                    RefreshHistory();
-                }));
+            HistoryList = new ThemedList(("Applied", 190), ("Profile in use", 220), ("Curve", 150), ("Profiles saved", 130))
+            {
+                EmptyText = "Nothing here yet. Each time you apply settings, that version is kept here."
+            };
+            RestoreButton = MakeButton("Restore", (s, e) => RestoreHistory(), FlatButtonKind.Primary);
+            ClearHistoryButton = MakeButton("Clear history", (s, e) =>
+            {
+                if (!AppDialog.Confirm(this, "Clear history", "Delete every version in the history? This can't be undone. Your profiles aren't changed.", "Clear history")) return;
+                SettingsHistory.Clear();
+                RefreshHistory();
+                Notify("History cleared");
+            });
+            HistoryList.SelectedIndexChanged += (s, e) => RestoreButton.Enabled = HistoryList.SelectedIndices.Count > 0;
+            HistoryList.DoubleClick += (s, e) => RestoreHistory();
+            HistoryPage = MakePage(HistoryList, RestoreButton, ClearHistoryButton);
         }
 
         private void RefreshHistory()
         {
             History = SettingsHistory.Load();
+            HistoryList.BeginUpdate();
             HistoryList.Items.Clear();
             foreach (var entry in History)
             {
-                var count = DriverConfig.Convert(entry.Settings).Item1?.profiles.Count.ToString() ?? "?";
-                HistoryList.Items.Add(new ListViewItem(new[] { entry.Time.ToString("g"), entry.Profile, count }));
+                string curve = "", count = "";
+                try
+                {
+                    var profiles = (JArray)JObject.Parse(entry.Settings)["profiles"];
+                    curve = CurveName(profiles[0]["Whole or horizontal accel parameters"].ToObject<AccelArgs>());
+                    count = profiles.Count.ToString();
+                }
+                catch (Exception e) when (e is JsonException || e is NullReferenceException || e is ArgumentException)
+                {
+                    curve = "Can't be read";
+                }
+                HistoryList.Items.Add(new ListViewItem(new[] { entry.Time.ToString("MMM d, yyyy  HH:mm"), entry.Profile, curve, count }) { ForeColor = Theme.CurrentScheme.OnBackground });
             }
+            HistoryList.EndUpdate();
+            RestoreButton.Enabled = false;
+            ClearHistoryButton.Enabled = History.Count > 0;
         }
 
         private void RestoreHistory()
         {
-            if (HistoryList.SelectedIndices.Count == 0) return;
-
-            var (config, errors) = DriverConfig.Convert(History[HistoryList.SelectedIndices[0]].Settings);
-            if (config == null)
-            {
-                MessageBox.Show(errors, "Can't restore these settings");
-                return;
-            }
-
-            AccelGUI.ApplyProfiles(profiles =>
-            {
-                profiles.Clear();
-                profiles.AddRange(config.profiles);
-            });
-            RefreshHistory();
+            if (HistoryList.SelectedIndices.Count > 0) AccelGUI.RestoreFromHistory(History[HistoryList.SelectedIndices[0]]);
         }
 
-        private void BuildOptionsPage()
-        {
-            var body = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+        #endregion History
 
-            StartupChoice = new ThemeableComboBox { Width = 300, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
-            StartupChoice.Items.AddRange(new object[] { "Do nothing", "Apply my settings (no window)", "Open Raw Accel (needed for rules)" });
+        #region Preferences
+
+        private void BuildPreferencesPage()
+        {
+            StartupChoice = MakeCombo(250, ComboBoxStyle.DropDownList, "When Windows starts");
+            StartupChoice.Items.AddRange(new object[] { "Do nothing", "Apply my settings", "Open Raw Accel" });
             StartupChoice.SelectedIndex = CurrentStartupChoice();
             StartupChoice.SelectionChangeCommitted += (s, e) => SetStartupChoice(StartupChoice.SelectedIndex);
 
             var themes = ThemeMenuItem.DropDownItems.OfType<ToolStripMenuItem>().ToList();
-            ThemeChoice = new ThemeableComboBox { Width = 300, Font = PageFont, DropDownStyle = ComboBoxStyle.DropDownList };
+            ThemeChoice = MakeCombo(250, ComboBoxStyle.DropDownList, "Theme");
             ThemeChoice.Items.AddRange(themes.Select(t => (object)t.Text).ToArray());
-            ThemeChoice.SelectedIndex = themes.FindIndex(t => t.Checked);
-            ThemeChoice.SelectionChangeCommitted += (s, e) => themes[ThemeChoice.SelectedIndex].PerformClick();
-
-            body.Controls.AddRange(new Control[]
+            ThemeChoice.SelectionChangeCommitted += (s, e) =>
             {
-                Heading("When Windows starts"), StartupChoice,
-                Heading("Theme"), ThemeChoice,
-                Heading("Charts and startup"),
-                MirrorMenuItem(showLastMouseMoveToolStripMenuItem, "Show the last mouse move on the chart"),
-                MirrorMenuItem(AutoWriteMenuItem, "Apply settings.json when Raw Accel opens"),
-                Heading("Devices"),
-                MakeButton("Device menu...", (s, e) => AccelGUI.DeviceMenuItem.PerformClick())
-            });
+                ApplyThemeItem(themes[ThemeChoice.SelectedIndex]);
+            };
 
-            OptionsPage = MakePage("App settings. Your curve settings are on the right.", body);
+            DpiBox = MakeNumber("Mouse DPI for charts", 1, 100000, AccelGUI.Settings.DpiField);
+            PollRateBox = MakeNumber("Polling rate for charts", 1, 16000, AccelGUI.Settings.PollRateField);
+
+            var shortcuts = MakeButton("Show shortcuts", (s, e) => AppDialog.Tell(this, "Keyboard shortcuts",
+                "Ctrl+S   Apply\nCtrl+Shift+S   Save as new profile\nCtrl+N   New profile\nCtrl+F   Search\nCtrl+Z, Ctrl+Y   Undo, redo\n" +
+                "Ctrl+B   Show or hide profiles\nCtrl+1 to Ctrl+5   Switch page\nF2   Rename profile\n\n" +
+                "In the profile list:\nEnter   Use profile\nCtrl+D   Duplicate\nDelete   Delete\nRight-click   More actions\n\n" +
+                "Right-click any curve setting to revert it or reset it to its default."));
+
+            var page = new SmoothPanel { Dock = DockStyle.Fill, Visible = false, AutoScroll = true };
+            var column = new Panel { Location = new Point(20, 0) };
+
+            var rows = new List<Control>
+            {
+                Section("Appearance"),
+                Row("Theme", "Colors for the whole app and its charts.", ThemeChoice),
+                Section("Startup"),
+                Row("When Windows starts", "Rules only work while Raw Accel is open.", StartupChoice),
+                Row("Apply saved settings when Raw Accel opens", "Off leaves the driver as it is until you click Turn on or Apply.", MirrorMenuItem(AutoWriteMenuItem)),
+                Section("Charts"),
+                Row("Show your last mouse move", "Draws a dot on the curve as you move the mouse.", MirrorMenuItem(showLastMouseMoveToolStripMenuItem)),
+                Row("Mouse DPI", "Sets the scale of the charts. It doesn't change your mouse.", DpiBox),
+                Row("Polling rate", "In Hz. Sets the scale of the charts. It doesn't change your mouse.", PollRateBox),
+                Section("Mouse and files"),
+                Row("Mouse settings", "Set DPI, polling rate and profile per mouse, or turn Raw Accel off for one.", MakeButton("Open mouse settings", (s, e) => AccelGUI.DeviceMenuItem.PerformClick())),
+                Row("Backups", "Copies made before deleting, resetting or restoring. Bring one back with Import.", MakeButton("Open backups folder", (s, e) => OpenBackups())),
+                Section("Help"),
+                Row("Keyboard shortcuts", "", shortcuts),
+                Row("About Raw Accel", "Version and driver information.", MakeButton("Open about", (s, e) => AboutMenuItem.PerformClick())),
+            };
+
+            // The last control added is docked first, so the first row goes in last.
+            column.Controls.AddRange(((IEnumerable<Control>)rows).Reverse().ToArray());
+            column.Height = rows.Sum(r => r.Height);
+            page.Controls.Add(column);
+            // Leaves room below the last row when scrolled to the end.
+            page.AutoScrollMargin = new Size(0, 24);
+            page.ClientSizeChanged += (s, e) => column.Width = Math.Max(420, Math.Min(760, page.ClientSize.Width - 40));
+            OptionsPage = page;
         }
 
-        private static Label Heading(string text) =>
-            new Label { Text = text, AutoSize = true, Font = new Font(PageFont, FontStyle.Bold), Margin = new Padding(0, 14, 0, 6) };
+        private static Control Section(string text) =>
+            new Label { Text = text, Font = Ui.Strong, Dock = DockStyle.Top, Height = 46, TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(0, 0, 0, 8) };
 
-        /// <summary>A checkbox kept in step with an existing menu item, so the menu's own handlers do the work.</summary>
-        private static CheckBox MirrorMenuItem(ToolStripMenuItem item, string text)
+        /// <summary>One preference: its name and an explanation on the left, its control on the right.</summary>
+        private Control Row(string title, string about, Control control)
         {
-            var box = new CheckBox { Text = text, Size = new Size(380, 26), Font = PageFont, Checked = item.Checked, Margin = new Padding(0, 0, 0, 6) };
-            box.CheckedChanged += (s, e) => { if (item.Checked != box.Checked) item.PerformClick(); };
-            item.CheckedChanged += (s, e) => box.Checked = item.Checked;
+            var row = new SmoothPanel { Dock = DockStyle.Top, Height = 62, Lines = AnchorStyles.Top };
+            var name = new Label { Text = title, Font = Ui.Text, AutoEllipsis = true };
+            var note = new Label { Text = about, Font = Ui.Small, AutoEllipsis = true, Tag = "muted" };
+            control.Margin = Padding.Empty;
+            control.AccessibleName = control.AccessibleName ?? title;
+            row.Controls.AddRange(new[] { name, note, control });
+            row.Layout += (s, e) =>
+            {
+                control.Location = new Point(row.ClientSize.Width - control.Width - 2, (row.Height - control.Height) / 2);
+                var room = Math.Max(80, control.Left - 16);
+                name.SetBounds(0, about.Length == 0 ? 20 : 10, room, 22);
+                note.SetBounds(0, 33, room, 20);
+            };
+            Tips.SetToolTip(note, about);
+            PreferenceRows.Add((title, control));
+            return row;
+        }
+
+        private NumericUpDown MakeNumber(string name, int min, int max, Field field)
+        {
+            var box = new NumericUpDown { Minimum = min, Maximum = max, Width = 110, Font = Ui.Text, BorderStyle = BorderStyle.FixedSingle, AccessibleName = name };
+            box.Value = Math.Max(min, Math.Min(max, (decimal)field.Data));
+            box.ValueChanged += (s, e) =>
+            {
+                field.SetToEntered((double)box.Value);
+                AccelGUI.UpdateGraph();
+                AccelGUI.Settings.SaveGuiSettings();
+            };
             return box;
+        }
+
+        /// <summary>A switch kept in step with an existing menu item, whose handlers do the work.</summary>
+        private Toggle MirrorMenuItem(ToolStripMenuItem item)
+        {
+            var toggle = new Toggle { Checked = item.Checked };
+            toggle.CheckedChanged += (s, e) =>
+            {
+                item.Checked = toggle.Checked;
+                AccelGUI.Settings.SaveGuiSettings();
+            };
+            item.CheckedChanged += (s, e) => toggle.Checked = item.Checked;
+            return toggle;
+        }
+
+        private void ApplyThemeItem(ToolStripMenuItem theme)
+        {
+            Toasts.Hide();
+            theme.PerformClick();
+            foreach (var item in ThemeMenuItem.DropDownItems.OfType<ToolStripMenuItem>()) item.Checked = item == theme;
+            RefreshShell();
+        }
+
+        private void RefreshPreferences() => ThemeChoice.SelectedItem = Theme.CurrentScheme.Name;
+
+        private static void OpenBackups()
+        {
+            Directory.CreateDirectory(SafeFile.BackupFolder);
+            Process.Start("explorer.exe", $"\"{Path.GetFullPath(SafeFile.BackupFolder)}\"").Dispose();
         }
 
         private static string StartupFolder => Environment.GetFolderPath(Environment.SpecialFolder.Startup);
@@ -294,33 +409,45 @@ namespace grapher
                     // Replaces any other Raw Accel startup shortcut.
                     MakeStartupShortcut(gui: choice == 2);
                 }
+                Notify("Startup setting saved");
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "Couldn't change the startup setting");
+                AppDialog.Tell(this, "Couldn't change the startup setting", ex.Message);
             }
 
             StartupChoice.SelectedIndex = CurrentStartupChoice();
         }
 
-        /// <summary>Recolors a page after a theme change; buttons keep the styling Theme.ApplyTheme gave them.</summary>
+        #endregion Preferences
+
+        /// <summary>Gives a page the current theme's colors.</summary>
         private static void RecolorPage(Control parent, ColorScheme scheme)
         {
             foreach (Control control in parent.Controls)
             {
-                if (control is ListView || control is ComboBox || control is NumericUpDown)
+                switch (control)
                 {
-                    control.BackColor = scheme.Field;
-                    control.ForeColor = scheme.OnField;
-                }
-                else if (control is Label || control is CheckBox)
-                {
-                    control.ForeColor = scheme.OnBackground;
-                }
-                else if (control is Panel)
-                {
-                    control.BackColor = scheme.Surface;
-                    RecolorPage(control, scheme);
+                    case ListView _:
+                        control.BackColor = scheme.Surface;
+                        control.ForeColor = scheme.OnBackground;
+                        break;
+                    case ThemeableComboBox combo:
+                        combo.BackColor = scheme.Field;
+                        combo.ForeColor = scheme.OnBackground;
+                        combo.BorderColor = scheme.ControlBorder;
+                        combo.ButtonColor = scheme.Field;
+                        break;
+                    case NumericUpDown number:
+                        Ui.StyleNumber(number);
+                        break;
+                    case Label _:
+                        control.ForeColor = Equals(control.Tag, "muted") ? Ui.Muted : scheme.OnBackground;
+                        break;
+                    case Panel _:
+                        control.BackColor = scheme.Background;
+                        RecolorPage(control, scheme);
+                        break;
                 }
             }
         }

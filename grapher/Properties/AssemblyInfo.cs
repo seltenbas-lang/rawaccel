@@ -34,3 +34,5 @@ using System.Runtime.InteropServices;
 // [assembly: AssemblyVersion("1.0.*")]
 [assembly: AssemblyVersion(VersionHelper.VersionString)]
 [assembly: AssemblyFileVersion(VersionHelper.VersionString)]
+
+[assembly: InternalsVisibleTo("ui-tests")]

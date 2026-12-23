@@ -30,9 +30,6 @@ namespace grapher.Models.Options.Directionality
             DirectionalityLabel = directionalityLabel;
             DirectionalityLabel.FlatStyle = FlatStyle.Flat;
             DirectionalityLabel.FlatAppearance.BorderSize = 0;
-            DirectionalityLabel.FlatAppearance.MouseDownBackColor = Theme.CurrentScheme.Control;
-            DirectionalityLabel.FlatAppearance.CheckedBackColor = Theme.CurrentScheme.Control;
-            DirectionalityLabel.FlatAppearance.MouseOverBackColor = Theme.CurrentScheme.Control;
 
             DirectionalityX = directionalityX;
             DirectionalityY = directionalityY;

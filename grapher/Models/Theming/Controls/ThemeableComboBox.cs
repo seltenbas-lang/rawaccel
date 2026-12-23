@@ -78,9 +78,9 @@ namespace grapher.Models.Theming.Controls
                 dropDownRect.Width += BorderWidth;
             }
 
-            var innerBorderColor = Enabled ? BackColor : SystemColors.Control;
-            var outerBorderColor = Enabled ? BorderColor : SystemColors.ControlDark;
-            var buttonColor = Enabled ? ButtonColor : SystemColors.Control;
+            var innerBorderColor = BackColor;
+            var outerBorderColor = BorderColor;
+            var buttonColor = ButtonColor;
             var middle = new Point(dropDownRect.Left + dropDownRect.Width / 2,
                 dropDownRect.Top + dropDownRect.Height / 2);
             var arrow = new[]
@@ -117,7 +117,7 @@ namespace grapher.Models.Theming.Controls
                     g.FillRectangle(b, dropDownRect);
                 }
 
-                using (var b = new SolidBrush(outerBorderColor))
+                using (var b = new SolidBrush(Enabled ? ForeColor : BorderColor))
                 {
                     g.FillPolygon(b, arrow);
                 }

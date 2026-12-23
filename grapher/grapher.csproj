@@ -85,7 +85,6 @@
     <Reference Include="System.Xml.Linq" />
     <Reference Include="System.Data.DataSetExtensions" />
     <Reference Include="Microsoft.CSharp" />
-    <Reference Include="Microsoft.VisualBasic" />
     <Reference Include="System.Data" />
     <Reference Include="System.Deployment" />
     <Reference Include="System.Drawing" />
@@ -143,6 +142,22 @@
     <Compile Include="Models\Charts\ChartXY.cs" />
     <Compile Include="Models\Fields\Field.cs" />
     <Compile Include="Models\Fields\FieldXY.cs" />
+    <Compile Include="Controls\AppDialog.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\FlatButton.cs" />
+    <Compile Include="Controls\ProfileList.cs" />
+    <Compile Include="Controls\SearchBox.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="Controls\ThemedList.cs" />
+    <Compile Include="Controls\Toast.cs" />
+    <Compile Include="Controls\Toggle.cs" />
+    <Compile Include="Controls\Ui.cs" />
+    <Compile Include="Form1.Shell.cs">
+      <DependentUpon>Form1.cs</DependentUpon>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Form1.Pages.cs">
       <DependentUpon>Form1.cs</DependentUpon>
       <SubType>Form</SubType>
@@ -178,6 +193,9 @@
     <Compile Include="Models\Options\TextOption.cs" />
     <Compile Include="Models\Serialized\GUISettings.cs" />
     <Compile Include="Models\Serialized\ProfileRules.cs" />
+    <Compile Include="Models\Serialized\ProfileLibrary.cs" />
+    <Compile Include="Models\Serialized\SafeFile.cs" />
+    <Compile Include="Models\AccelGUI.Profiles.cs" />
     <Compile Include="Models\Serialized\SettingsManager.cs" />
     <Compile Include="Models\Theming\ColorScheme.cs" />
     <Compile Include="Models\Theming\Controls\ThemeableComboBox.cs">
