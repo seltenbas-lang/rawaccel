@@ -16,7 +16,7 @@ namespace grapher
         Applied,
         /// <summary>Turned off with the Turn off button.</summary>
         Off,
-        /// <summary>The app opened without applying, and the driver is running something else.</summary>
+        /// <summary>The app opened without applying, or the driver refused a change, so it is running something else.</summary>
         Different
     }
 
@@ -212,6 +212,13 @@ namespace grapher
             AccelForm.RefreshShell();
         }
 
+        /// <summary>A change to the rules, as an undo step.</summary>
+        public void EditRules(string what, Action<List<ProfileRule>> edit) => Organize(what, _ =>
+        {
+            edit(Rules.Rules);
+            SaveRules();
+        });
+
         /// <summary>Folding a section is a view change, so it isn't an undo step.</summary>
         public void ToggleSection(ProfileRow row)
         {
@@ -343,6 +350,15 @@ namespace grapher
             UpdateGraph();
             AccelForm.RefreshShell();
             AccelForm.Notify("Acceleration is off. Your profiles are unchanged.", false, "Turn on", TurnOn);
+        }
+
+        public void DriverRefused(string message)
+        {
+            Status = DriverStatus.Different;
+            // While the timer runs, it updates the buttons when it ends.
+            if (!ButtonTimer.Enabled) SetButtonDefaults();
+            AccelForm.RefreshShell();
+            AccelForm.Notify($"The driver didn't accept the change: {message}", true);
         }
 
         /// <summary>Sends the saved profile to the driver again. Unapplied changes in the fields stay there.</summary>

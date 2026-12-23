@@ -127,11 +127,8 @@ namespace grapher.Models.Options.LUT
                     };
                 }
                 ActiveValuesTextBox.Text = PointsToActiveValuesText(points, pointsLen);
-
-                if (string.IsNullOrWhiteSpace(PointsTextBox.Text))
-                {
-                    PointsTextBox.Text = PointsToEntryTextBoxText(points, pointsLen);
-                }
+                // Always replaced: text left from another profile's table would overwrite this one on Apply.
+                PointsTextBox.Text = PointsToEntryTextBoxText(points, pointsLen);
             }
             else
             {
@@ -190,6 +187,11 @@ namespace grapher.Models.Options.LUT
                     throw new ApplicationException($"X-value for point at index {index} is malformed. Expected: float. Given: {pointSplit[0]}", ex);
                 }
 
+                if (float.IsNaN(x) || float.IsInfinity(x))
+                {
+                    throw new ApplicationException($"X-value for point at index {index} is not a number. Given: {pointSplit[0]}");
+                }
+
                 if (x <= 0)
                 {
                     throw new ApplicationException($"X-value for point at index {index} is less than or equal to 0. Point (0,0) is implied and should not be specified in points text.");
@@ -209,6 +211,11 @@ namespace grapher.Models.Options.LUT
                 catch (Exception ex)
                 {
                     throw new ApplicationException($"Y-value for point at index {index} is malformed. Expected: float. Given: {pointSplit[1]}", ex);
+                }
+
+                if (float.IsNaN(y) || float.IsInfinity(y))
+                {
+                    throw new ApplicationException($"Y-value for point at index {index} is not a number. Given: {pointSplit[1]}");
                 }
 
                 if (y <= 0)

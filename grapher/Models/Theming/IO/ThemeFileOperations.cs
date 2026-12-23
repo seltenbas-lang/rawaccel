@@ -19,8 +19,20 @@ namespace grapher.Models.Theming.IO
             CreateMissingDefaultThemes();
 
             var files = Directory.GetFiles(ThemePath, "*.xml");
-            return files.Select(XDocument.Load)
-                .Select(ColorSchemeManager.FromXml);
+            var schemes = new List<ColorScheme>();
+            foreach (var file in files)
+            {
+                try
+                {
+                    var scheme = ColorSchemeManager.FromXml(XDocument.Load(file));
+                    if (!string.IsNullOrWhiteSpace(scheme.Name)) schemes.Add(scheme);
+                }
+                catch (Exception e) when (e is XmlException || e is InvalidOperationException || e is IOException || e is UnauthorizedAccessException)
+                {
+                    // One unreadable theme must not keep the app from opening. It is left out of the menu.
+                }
+            }
+            return schemes;
         }
 
         /// <summary>

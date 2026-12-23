@@ -256,7 +256,13 @@ namespace grapher.Models.Serialized
                     }
 
                     try { next(); }
-                    catch (Exception e) { DriverFailed?.Invoke(e.Message); }
+                    catch (Exception e)
+                    {
+                        // When a newer change is waiting, only its result matters.
+                        bool newest;
+                        lock (driverLock) newest = nextDriverWrite == null;
+                        if (newest) DriverFailed?.Invoke(e.Message);
+                    }
                 }
             }).Start();
         }

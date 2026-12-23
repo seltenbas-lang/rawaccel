@@ -40,6 +40,7 @@ static class UiTests
         {
             CorruptSettings();
             Start(); // Nothing else can be tested if this fails.
+    Check(Directory.GetFiles("backups", "rules-*").Length == 1, "a damaged rules file is backed up");
             Run("profiles", Profiles);
             Run("folders and order", Folders);
             Run("undo and redo", UndoRedo);
@@ -170,6 +171,12 @@ static class UiTests
         return DriverConfig.GetActive().profiles[0].name;
     }
 
+    private static string UndoName()
+    {
+        var last = ((IEnumerable<object>)typeof(AccelGUI).GetField("undo", All).GetValue(Gui)).Last();
+        return (string)last.GetType().GetField("What").GetValue(last);
+    }
+
     private static void SetSensitivity(double value) => Gui.ApplyOptions.Sensitivity.Field.SetToEntered(value);
 
     private static double SavedSensitivity(string name) => Saved().profiles.First(p => p.name == name).outputDPI / 1000;
@@ -182,6 +189,8 @@ static class UiTests
         File.WriteAllText("profiles.json", "[not a library");
         File.WriteAllText("rules.json", "???");
         File.WriteAllText("history.json", "???");
+        Directory.CreateDirectory("themes");
+        File.WriteAllText("themes/Broken.xml", "<ColorScheme><Name>Broken</Name>");
     }
 
     private static void Profiles()
@@ -373,6 +382,19 @@ static class UiTests
         Shoot(app, "07-lookup-table");
         Gui.Apply();
         Same(6, Saved().profiles[0].argsX.length, "applying a lookup table keeps its points");
+        foreach (var bad in new[] { "1,NaN;2,2", "1,1;NaN,2", "1,1;Infinity,2", "1,1;2,Infinity" })
+        {
+            Get<RichTextBox>("XLutPointsBox").Text = bad;
+            Answer(() => Check(!Gui.Apply(), $"the table {bad} is refused"), DialogResult.Cancel);
+        }
+        Gui.Undo();
+        Check(Get<RichTextBox>("XLutPointsBox").Text.StartsWith("1,1;10,2"), "discarding a bad table brings the saved one back");
+
+        Get<RichTextBox>("XLutPointsBox").Text = "1,1;5,9";
+        Gui.Apply();
+        Gui.SwitchProfile("Table copy");
+        Gui.Apply();
+        Same(2f, Saved().profiles[0].argsX.data[3], "switching between tables doesn't mix them up");
         Gui.SwitchProfile("Aim");
         Answer(() => Gui.Delete("Table"), DialogResult.OK);
         Answer(() => Gui.Delete("Table copy"), DialogResult.OK);
@@ -406,9 +428,25 @@ static class UiTests
         Get<FlatButton>("RemoveRuleButton").PerformClick();
         Same(count - 1, ProfileRules.Load().Rules.Count, "a rule is deleted");
 
+        Gui.Undo();
+        Same(count, ProfileRules.Load().Rules.Count, "deleting a rule can be undone");
+        Gui.Organize("pin", l => l.Find("Aim").Pinned = !l.Find("Aim").Pinned);
+        Get<ComboBox>("RuleApp").Text = "later.exe";
+        Get<FlatButton>("AddRuleButton").PerformClick();
+        Gui.Undo();
+        Check(ProfileRules.Load().Rules.All(r => r.Process != "later.exe"), "adding a rule can be undone");
+        Same("pin", UndoName(), "without undoing the change before it");
+        Gui.Undo();
+        Gui.Rules.Rules.RemoveAt(Gui.Rules.Rules.Count - 1);
+
         // The test program itself is the running game.
         var self = System.Diagnostics.Process.GetCurrentProcess().ProcessName;
         Gui.Rules.Rules.Add(new ProfileRule { Process = self + ".exe", Profile = "default" });
+        Gui.TurnOff();
+        Call("CheckRules");
+        Same(DriverStatus.Off, Gui.Status, "a rule doesn't turn acceleration on");
+        Same("Aim", Gui.ActiveName, "or switch while it is off");
+        Gui.TurnOn();
         Call("CheckRules");
         Same("default", Gui.ActiveName, "a running app switches the profile");
         Gui.Rules.Rules.Clear();
@@ -448,6 +486,13 @@ static class UiTests
         Same(DriverStatus.Off, Gui.Status, "undo doesn't turn it on either");
         Gui.TurnOn();
         Same("Aim", DriverProfile(), "turn on sends the profile again");
+
+        Gui.DriverRefused("test");
+        Same(DriverStatus.Different, Gui.Status, "a refused change isn't shown as applied");
+        Wait(1300);
+        Same("Turn on", Get<FlatButton>("PowerButton").Text, "and can be sent again");
+        Gui.TurnOn();
+        Same(DriverStatus.Applied, Gui.Status, "sending it again");
 
         for (int i = 0; i < 10; i++) Gui.SwitchProfile(i % 2 == 0 ? "default" : "Aim");
         Same("Aim", DriverProfile(), "after rapid switching the driver runs the last one");

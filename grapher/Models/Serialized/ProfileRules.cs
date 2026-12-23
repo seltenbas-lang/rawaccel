@@ -62,8 +62,13 @@ namespace grapher.Models.Serialized
                 rules.Rules = (rules.Rules ?? new List<ProfileRule>()).Where(r => r != null).ToList();
                 return rules;
             }
-            catch (Exception ex) when (ex is JsonException || ex is FileNotFoundException)
+            catch (FileNotFoundException)
             {
+                return new ProfileRules();
+            }
+            catch (JsonException)
+            {
+                SafeFile.Backup(FileName);
                 return new ProfileRules();
             }
         }

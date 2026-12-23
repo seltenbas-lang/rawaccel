@@ -107,7 +107,7 @@ namespace grapher
             // Every shell control exists now, so style them once; RefreshShell keeps the colors up to date.
             Theme.Apply(this);
             SizeChanged += (s, e) => AdaptToWidth();
-            AccelGUI.Settings.DriverFailed += message => BeginInvoke((Action)(() => Notify($"The driver didn't accept the change: {message}", true)));
+            AccelGUI.Settings.DriverFailed += message => BeginInvoke((Action)(() => AccelGUI.DriverRefused(message)));
             DirtyTimer.Tick += (s, e) => RefreshStatus();
             DirtyTimer.Start();
             FormClosed += (s, e) =>

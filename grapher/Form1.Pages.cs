@@ -147,11 +147,13 @@ namespace grapher
             }
 
             var profile = (string)RuleProfile.SelectedItem;
-            var replaced = AccelGUI.Rules.Rules.RemoveAll(r => ProfileRules.Normalize(r.Process) == app) > 0;
-            AccelGUI.Rules.Rules.Add(new ProfileRule { Process = app + ".exe", Profile = profile });
-            AccelGUI.SaveRules();
+            var replaced = false;
+            AccelGUI.EditRules($"add a rule for {app}.exe", rules =>
+            {
+                replaced = rules.RemoveAll(r => ProfileRules.Normalize(r.Process) == app) > 0;
+                rules.Add(new ProfileRule { Process = app + ".exe", Profile = profile });
+            });
             RuleApp.Text = "";
-            RefreshRules();
             Notify(replaced ? $"Updated the rule for {app}.exe" : $"\"{profile}\" will be used while {app}.exe is running");
         }
 
@@ -161,21 +163,17 @@ namespace grapher
 
             var index = RulesList.SelectedIndices[0];
             var rule = AccelGUI.Rules.Rules[index];
-            AccelGUI.Rules.Rules.RemoveAt(index);
-            AccelGUI.SaveRules();
-            RefreshRules();
+            AccelGUI.EditRules($"delete the rule for {rule.Process}", rules => rules.RemoveAt(index));
+            // Puts back only this rule, so unapplied changes on the Curve page stay.
             Notify($"Deleted the rule for {rule.Process}", false, "Undo", () =>
-            {
-                AccelGUI.Rules.Rules.Insert(Math.Min(index, AccelGUI.Rules.Rules.Count), rule);
-                AccelGUI.SaveRules();
-                RefreshRules();
-            });
+                AccelGUI.EditRules($"restore the rule for {rule.Process}", rules => rules.Insert(Math.Min(index, rules.Count), rule)));
         }
 
         private void CheckRules()
         {
             // Wait for unapplied changes to be applied or discarded, and for open questions to be answered.
-            if (AccelGUI.IsDirty || !CanFocus) return;
+            // Off means off: the rule runs once acceleration is turned on again.
+            if (AccelGUI.IsDirty || !CanFocus || AccelGUI.Status == DriverStatus.Off) return;
 
             var running = new HashSet<string>();
             if (AccelGUI.Rules.Enabled && AccelGUI.Rules.Rules.Count > 0)
