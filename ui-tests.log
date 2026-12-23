@@ -1,0 +1,8 @@
+run1-start WindowsForms10.LISTBOX.app.0.141b42a_r7_ad1 visible=True count=1 rect=288,223,523,942 pixels=ff994f31 ff16171a ff16171a 
+run1-later WindowsForms10.LISTBOX.app.0.141b42a_r7_ad1 visible=True count=1 rect=288,223,523,942 pixels=ff994f31 ff16171a ff16171a 
+run2-start WindowsForms10.LISTBOX.app.0.141b42a_r7_ad1 visible=True count=1 rect=288,223,523,942 pixels=ff994f31 ff16171a ff16171a 
+run2-later WindowsForms10.LISTBOX.app.0.141b42a_r7_ad1 visible=True count=1 rect=288,223,523,942 pixels=ff994f31 ff16171a ff16171a 
+run3-start WindowsForms10.LISTBOX.app.0.141b42a_r7_ad1 visible=True count=6 rect=288,223,523,942 pixels=ff994f31 ff16171a ff16171a 
+run3-later WindowsForms10.LISTBOX.app.0.141b42a_r7_ad1 visible=True count=6 rect=288,223,523,942 pixels=ff994f31 ff16171a ff16171a 
+run4-start WindowsForms10.LISTBOX.app.0.141b42a_r7_ad1 visible=True count=6 rect=288,223,523,942 pixels=ff994f31 ff16171a ff16171a 
+run4-later WindowsForms10.LISTBOX.app.0.141b42a_r7_ad1 visible=True count=6 rect=288,223,523,942 pixels=ff994f31 ff16171a ff16171a 
